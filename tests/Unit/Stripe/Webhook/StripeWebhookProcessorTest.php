@@ -249,6 +249,37 @@ class StripeWebhookProcessorTest extends TestCase
     }
 
     /**
+     * STRP-187: the refusal comes before payment-base claims the event id, which is shared by all shops; the shop
+     * that owns the event must still be able to claim it.
+     */
+    public function testAnEventTheOriginPolicyRefusesIsAnsweredBeforeItIsClaimed(): void
+    {
+        $event = new WebhookEvent('evt_other_shop', 'payment_intent.succeeded', ['object' => ['id' => 'pi_x']], time());
+        $origin = $this->createMock(WebhookOriginPolicyInterface::class);
+        $origin->method('refusalFor')->willReturn('ignored_foreign_shop');
+
+        $result = $this->invokeProtected($this->createProcessor([], $origin), 'refusalBeforeClaim', $event);
+
+        $this->assertInstanceOf(WebhookResult::class, $result);
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame('ignored_foreign_shop', $result->action);
+    }
+
+    public function testAnEventIsJudgedOnceThoughItIsAskedBeforeTheClaimAndAgainWhenProcessed(): void
+    {
+        $event = new WebhookEvent('evt_own', 'charge.refunded', ['object' => ['id' => 'ch_x']], time());
+        $handler = $this->createMock(StripeWebhookEventHandlerInterface::class);
+        $handler->method('supports')->willReturn(true);
+        $handler->expects($this->once())->method('handle')->willReturn(StripeWebhookOutcome::of(WebhookResult::success('charge_refunded')));
+        $origin = $this->createMock(WebhookOriginPolicyInterface::class);
+        $origin->expects($this->once())->method('refusalFor')->willReturn(null);
+        $processor = $this->createProcessor([$handler], $origin);
+
+        $this->assertNull($this->invokeProtected($processor, 'refusalBeforeClaim', $event));
+        $this->assertSame('charge_refunded', $this->invokeProtected($processor, 'processEvent', $event)->action);
+    }
+
+    /**
      * What parseAndValidateRequest builds carries the envelope the policy judges: the Stripe account the event
      * belongs to (Connect) and whether it is a live-mode event.
      */

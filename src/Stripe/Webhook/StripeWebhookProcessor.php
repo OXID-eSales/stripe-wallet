@@ -40,6 +40,8 @@ use Stripe\Webhook;
 class StripeWebhookProcessor extends AbstractWebhookProcessor
 {
     private ?string $lastContractId = null;
+    private ?string $judgedEventId = null;
+    private ?string $judgedRefusal = null;
 
     /**
      * @param iterable<StripeWebhookEventHandlerInterface> $handlers Tagged stripe.webhook_handler services
@@ -87,19 +89,24 @@ class StripeWebhookProcessor extends AbstractWebhookProcessor
         }
     }
 
+    /**
+     * STRP-187: Stripe delivers an event to every endpoint of the account - subshops sharing one account, the
+     * platform's Connect endpoint of every shop. payment-base claims the event id across all shops, so the shop that
+     * does not own the event answers before the claim; claiming it would leave the owner "Already processed".
+     */
+    protected function refusalBeforeClaim(WebhookEvent $event): ?WebhookResult
+    {
+        return $this->refusalOf($event);
+    }
+
     protected function processEvent(WebhookEvent $event): WebhookResult
     {
         $this->lastContractId = null;
 
-        $refusal = $this->origin->refusalFor($event);
+        // Judged before the claim already (the verdict is kept); a payment-base without that step judges here.
+        $refusal = $this->refusalOf($event);
         if ($refusal !== null) {
-            $this->logger->warning('Stripe event is not this shop\'s: ignored', [
-                'eventId' => $event->id,
-                'eventType' => $event->type,
-                'reason' => $refusal,
-            ]);
-
-            return WebhookResult::success($refusal);
+            return $refusal;
         }
 
         foreach ($this->handlers as $handler) {
@@ -113,6 +120,27 @@ class StripeWebhookProcessor extends AbstractWebhookProcessor
         }
 
         return WebhookResult::skipped("Unhandled event type: {$event->type}");
+    }
+
+    /**
+     * Why the event is not this shop's, as the 200 answer Stripe must not retry; null when it is the shop's. One
+     * verdict per event: the origin policy may look the contract up.
+     */
+    private function refusalOf(WebhookEvent $event): ?WebhookResult
+    {
+        if ($this->judgedEventId !== $event->id) {
+            $this->judgedEventId = $event->id;
+            $this->judgedRefusal = $this->origin->refusalFor($event);
+            if ($this->judgedRefusal !== null) {
+                $this->logger->warning('Stripe event is not this shop\'s: ignored', [
+                    'eventId' => $event->id,
+                    'eventType' => $event->type,
+                    'reason' => $this->judgedRefusal,
+                ]);
+            }
+        }
+
+        return $this->judgedRefusal === null ? null : WebhookResult::success($this->judgedRefusal);
     }
 
     /**

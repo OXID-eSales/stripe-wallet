@@ -996,6 +996,10 @@ services:
     arguments:
       $config: '@OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface'
       $shopAccount: '@OxidEsales\Payments\Stripe\Service\ShopStripeAccountInterface'
+      # STRP-187: an event of another subshop's contract is answered before payment-base claims it.
+      $contracts: '@OxidEsales\PaymentBase\Repository\ContractRepositoryInterface'
+      $shop: '@OxidEsales\PaymentBase\Adapter\ShopAdapterInterface'
+      $parser: '@OxidEsales\Payments\Stripe\Webhook\StripeWebhookEventParser'
     public: false
 
   OxidEsales\Payments\Stripe\Service\ShopStripeAccountInterface:

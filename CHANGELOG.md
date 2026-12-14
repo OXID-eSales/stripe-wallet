@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- **EE multishop: a webhook event is handled only by the shop it belongs to (STRP-187, Bartosz Sosnowski).** Stripe
+  delivers each event to every endpoint of the account: subshops sharing one Stripe account, and every shop's platform
+  (Connect) endpoint. The first shop to receive an event used to claim it - and either finalised another shop's
+  contract in its own context (wrong shop in the audit row, the other shop's mails) or refused it and left the owner
+  shop with "Already processed". The origin policy now also compares the shop the event's contract was made in (else
+  the metadata `shop_id`) with the current shop, and answers a foreign event 200 (`ignored_foreign_shop`) **before**
+  the event is claimed. Needs payment-base with `AbstractWebhookProcessor::refusalBeforeClaim()`; with an older
+  payment-base the check runs after the claim, as before. Every subshop needs its own webhook endpoint ("Create
+  webhooks" in each shop) - an event of a shop without one is no longer handled by another shop.
+
 ## [v3.5.0-rc8 - 2026-12-15]
 
 ### Added
