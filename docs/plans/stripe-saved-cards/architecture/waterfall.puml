@@ -1,0 +1,37 @@
+@startuml stripe-saved-cards-waterfall
+title stripe-saved-cards — build order (STRP-188 phase 1)
+
+|stripe-wallet: dependency|
+start
+:payment-base release of plan payment-customer-scope (own repo/branch) → bump the pin;
+note right: Blocks: StripeCustomerService
+|stripe-wallet: configuration|
+fork
+  :metadata.php blStripeSavedCards + translations (UC-01);
+  note right: Blocks: ModuleConfigurationService
+  :ModuleConfigurationService::areSavedCardsEnabled() (UC-01);
+  note right: Blocks: StripeCheckoutSessionHandler
+fork again
+  |stripe-wallet: customer|
+  :StripeCustomerScope (account id + mode) (UC-05);
+  note right: Blocks: StripeCustomerService
+  :StripeCustomerService uses scope (UC-02, UC-05);
+  note right: Blocks: StripeCheckoutSessionHandler
+end fork
+
+|stripe-wallet: checkout|
+:StripeCheckoutSessionHandler: customer when saved cards ON, logged-in only (UC-01, UC-02);
+note right: Blocks: CheckoutSessionService
+:CheckoutSessionService: payment_method_save + payment_method_remove only when saved cards ON (UC-02..UC-04);
+note right: Blocks: tests, docs
+
+|stripe-wallet: docs|
+:docs/for_merchant saved cards + CHANGELOG;
+note right: Blocks: —
+
+|Tests|
+:PHPUnit GREEN (stripe unit);
+:Security (IDOR / guest / cross-scope);
+:E2E Playwright on the live shop: save → reuse → remove;
+stop
+@enduml

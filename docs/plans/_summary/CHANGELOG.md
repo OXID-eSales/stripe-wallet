@@ -1,0 +1,1 @@
+- **[gaad-plan-new]** `stripe-saved-cards` v1.0.0 — plan created: 5 UCs, 1 sprint, 13 tasks total (depends on payment-base plan `payment-customer-scope`)

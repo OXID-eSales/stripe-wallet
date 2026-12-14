@@ -35,3 +35,4 @@
 # Generated HTML documentation browser. The written documentation
 # (for_merchant, for_developer, architecture, oe_payments_docs) stays.
 /docs/html-docs-browser  export-ignore
+/docs/plans         export-ignore

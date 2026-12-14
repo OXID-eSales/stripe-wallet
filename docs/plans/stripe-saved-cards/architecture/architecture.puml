@@ -1,0 +1,74 @@
+@startuml stripe-saved-cards-architecture
+' STRP-188 phase 1: native saved cards (card tokenization) in stripe-wallet.
+' Phase 2 (legacy adapter: oxuser.STRIPECUSTOMERID, card_ sources) is OUT of scope and plugs into
+' StripeCustomerScope / StripeCustomerService later without changing them.
+title stripe-saved-cards — components (STRP-188 phase 1)
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+actor "Logged-in shopper" as Shopper
+actor "Guest shopper" as Guest
+actor "Merchant (OXID admin)" as Merchant
+cloud "Stripe API\n(connected account, live|test)" as StripeAPI
+cloud "Stripe Checkout\n(hosted / embedded iframe)" as StripeCheckout
+
+package "stripe-wallet (oe_payments_stripe_wallet)" as Stripe {
+  package "Configuration" {
+    component "metadata.php\nblStripeSavedCards (bool, default 0)" as Setting
+    ' UC-01: merchant setting, independent of blStripeProvideCustomerEmailAddress
+    component "ModuleConfigurationService\n::areSavedCardsEnabled()" as Config
+    ' UC-01
+    component "admin translations\nstripe_lang.php (de/en)" as Lang
+    ' UC-01
+  }
+  package "Customer" {
+    component "StripeCustomerScope\n(new) scope key = <account id>:<live|test>" as Scope
+    ' UC-05: the provider supplies the scope key; payment-base only stores/uses it
+    component "StripeCustomerService\n::resolveStripeCustomerId()" as CustomerSvc
+    ' UC-02, UC-05: resolves cus_ per (user, provider, scope); seam for the phase-2 legacy adapter
+  }
+  package "Checkout" {
+    component "StripeCheckoutSessionHandler\n::resolveCustomerId()" as Handler
+    ' UC-01, UC-02: customer only when saved cards ON (or e-mail prefill ON) and a real logged-in user
+    component "CheckoutSessionService\n::createSession()" as SessionSvc
+    ' UC-02, UC-03, UC-04: customer + saved_payment_method_options
+  }
+  component "StripeAdapter\n(create/retrieve Customer)" as Adapter
+}
+
+package "payment-base (dependency — plan payment-customer-scope, own repo/branch)" as PB {
+  component "PaymentCustomerRepositoryInterface\nfindByUserId(user, provider, scope)\nfindPreScoping(user)" as Repo
+}
+
+package "OXID eShop" {
+  component "Module settings (oxconfig, per shop)" as OxConfig
+  component "Session user (oxuser)" as SessionUser
+}
+
+Merchant --> Setting : enables "Saved cards"
+Setting --> OxConfig
+Config --> OxConfig : reads per shop
+Lang ..> Setting
+
+Shopper --> Handler : places order (Stripe payment)
+Guest --> Handler : places order (no customer ever)
+Handler --> SessionUser : user id from SERVER session, never from request
+Handler --> Config
+Handler --> CustomerSvc : only for a logged-in user
+CustomerSvc --> Scope : scope of the active shop
+Scope --> Config : isTestMode()
+Scope ..> "ShopStripeAccountInterface::id()" : account of the active shop
+CustomerSvc --> Repo
+CustomerSvc --> Adapter
+Adapter --> StripeAPI : customers.create / retrieve
+
+Handler --> SessionSvc : customer id | null
+SessionSvc --> StripeAPI : checkout.sessions.create\ncustomer + saved_payment_method_options\n{payment_method_save, payment_method_remove}
+StripeAPI --> StripeCheckout
+Shopper --> StripeCheckout : ticks "save card" / picks a saved card / removes a card
+
+note bottom of PB
+  Not changed from this plan: payment-base stores the opaque scope stripe-wallet supplies.
+end note
+@enduml
