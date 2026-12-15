@@ -59,6 +59,7 @@ src/Stripe/
 | 4 | [Money & Amounts](04-money-and-amounts.md) | Integer minor units vs OXID floats, `AmountConverter`, `CapturableAmount`, refund math, `Money` comparisons |
 | 5 | [Headless Checkout over GraphQL](05-headless-graphql-checkout.md) | The three mutations, the sealed publishable-key exchange, webhook vs return, rights, errors, how to build another frontend or another provider, how the flow maps to the OXID third-party-payments models (standard / express / own workflow), tested versions |
 | 7 | [Legacy Order Migration](07-legacy-order-migration.md) | `stripe:migrate-legacy-orders`: what the old `oxid-esales/stripe-module` leaves per order, what the Payment tab needs, assessment rules, contract walk, data mapping, what is not migrated, the open pre-migration refund gap, local run, tests |
+| 8 | [Legacy Customer Migration](08-legacy-customer-migration.md) | `stripe:migrate-legacy-customers`: pre-scoping rows and `oxuser.STRIPECUSTOMERID` into the scoped customer mapping; scope found by asking Stripe, ignore-existing, batching, pacing, retry, circuit breaker, resume, exit codes |
 
 ---
 

@@ -22,11 +22,14 @@ readonly class StripeCustomerDto
      * @param string              $id       Customer ID (cus_...)
      * @param string|null         $email    Customer email address, or null if not set
      * @param array<string,mixed> $metadata Customer metadata key-value pairs
+     * @param bool                $deleted  Stripe answers a retrieve of a deleted customer with the object and
+     *                                      `deleted: true`, not with an error (STRP-188 legacy customer migration)
      */
     public function __construct(
         public string $id,
         public ?string $email,
         public array $metadata,
+        public bool $deleted = false,
     ) {
     }
 }

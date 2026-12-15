@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **`stripe:migrate-legacy-customers` (STRP-188 phase 2, Bartosz Sosnowski).** Moves Stripe customer ids kept outside
+  the scoped mapping - pre-scoping `oe_payments_customer` rows and `oxuser.STRIPECUSTOMERID` of the legacy
+  oxid-esales/stripe-module - into the mapping of the shop's scope, after Stripe confirms each id with the shop's key.
+  Dry run unless `--apply`; keyset-paginated batches, paced Stripe calls with retry and backoff, circuit breaker, one
+  run per scope (database lock), graceful Ctrl+C with a resume cursor, JSON-lines report. Never overwrites a mapping.
+  Developer docs: `docs/for_developer/08-legacy-customer-migration.md`.
+
+### Fixed
+- `StripeCustomerDto` carries Stripe's `deleted` flag (a retrieve of a deleted customer answers with the object, not
+  with an error).
+
 ## [v3.5.0-rc8 - 2026-12-15]
 
 ### Added

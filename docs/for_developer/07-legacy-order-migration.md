@@ -177,7 +177,7 @@ SELECT * FROM oe_payments_contract WHERE OXMETADATA LIKE '%"legacyMigration"%';
 | `oe_payments_transaction` rows | the panel builds history live from Stripe; see the gap below for refunds |
 | `oxorder.STRIPE*` columns, `oxorderarticles.STRIPE*` | left in place as history. The panel still reads `oxorder.STRIPEEXTERNALTRANSID` when the column exists. |
 | `striperequestlog`, `stripepaymentconfig`, `stripecronjob` | old module internals; keep them as an archive or drop them after the upgrade |
-| `oxuser.STRIPECUSTOMERID` → `oe_payments_customer` | not needed to manage orders; saved cards of the old module are not offered at checkout |
+| `oxuser.STRIPECUSTOMERID` → `oe_payments_customer` | not needed to manage orders; `stripe:migrate-legacy-customers` moves it into the scoped mapping (see `08-legacy-customer-migration.md`) |
 | Old module settings | `sStripeMode`, `sStripeTestToken`, … have the same names here but live in the other module's configuration; connect the account again in this module |
 | Legacy `oxpayments` rows | deactivate, do not delete (orders reference them) |
 

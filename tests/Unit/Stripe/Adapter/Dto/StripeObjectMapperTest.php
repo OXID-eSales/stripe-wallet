@@ -372,6 +372,17 @@ final class StripeObjectMapperTest extends TestCase
         self::assertSame(['shop_customer_id' => '42'], $dto->metadata);
     }
 
+    /**
+     * STRP-188: Stripe answers a retrieve of a deleted customer with `deleted: true`, not with an error.
+     */
+    public function testFromCustomer_DeletedCustomer_IsMarkedDeleted(): void
+    {
+        $dto = StripeObjectMapper::fromCustomer(Customer::constructFrom(['id' => 'cus_gone', 'deleted' => true]));
+
+        self::assertTrue($dto->deleted);
+        self::assertFalse(StripeObjectMapper::fromCustomer(Customer::constructFrom(['id' => 'cus_ok']))->deleted);
+    }
+
     public function testFromCustomerWithNullEmail(): void
     {
         // Arrange — customer without email set

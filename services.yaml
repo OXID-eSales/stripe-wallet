@@ -1358,6 +1358,46 @@ services:
       - { name: 'console.command', command: 'stripe:migrate-legacy-orders' }
     public: true
 
+  # Console Command: stripe:migrate-legacy-customers (STRP-188 phase 2)
+  # Legacy Stripe customer ids (pre-scoping rows, oxuser.STRIPECUSTOMERID) -> scoped mapping. Dry run unless --apply.
+  OxidEsales\Payments\Stripe\Command\MigrateLegacyCustomersCommand:
+    arguments:
+      $migrationService: '@OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerMigrationServiceInterface'
+    tags:
+      - { name: 'console.command', command: 'stripe:migrate-legacy-customers' }
+    public: true
+
+  OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerMigrationServiceInterface:
+    class: OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerMigrationService
+    arguments:
+      $customerScope: '@OxidEsales\Payments\Stripe\Service\StripeCustomerScopeInterface'
+      $source: '@OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerSource'
+      $adopter: '@OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerAdopter'
+      $lock: '@OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerMigrationLock'
+      $adapterFactory: '@OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface'
+      $timer: '@OxidEsales\Payments\Stripe\Service\LegacyCustomer\MigrationTimerInterface'
+      $logger: '@oxid_esales.monolog.logger'
+    public: false
+
+  OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerSource:
+    arguments:
+      $connection: '@doctrine.dbal.connection'
+    public: false
+
+  OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerMigrationLock:
+    arguments:
+      $connection: '@doctrine.dbal.connection'
+    public: false
+
+  OxidEsales\Payments\Stripe\Service\LegacyCustomer\LegacyCustomerAdopter:
+    arguments:
+      $customerRepository: '@OxidEsales\PaymentBase\Repository\PaymentCustomerRepositoryInterface'
+    public: false
+
+  OxidEsales\Payments\Stripe\Service\LegacyCustomer\MigrationTimerInterface:
+    class: OxidEsales\Payments\Stripe\Service\LegacyCustomer\SystemMigrationTimer
+    public: false
+
   # Console Command: oe:payments:stripe:sweep (VR-23 T3)
   # The stale NOT_FINISHED sweep that ran inline after every webhook; schedule every few minutes.
   OxidEsales\Payments\Stripe\Command\StaleCheckoutSweepCommand:

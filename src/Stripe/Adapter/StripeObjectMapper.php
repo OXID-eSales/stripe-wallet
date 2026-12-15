@@ -158,6 +158,7 @@ class StripeObjectMapper
             id: (string) ($customer->id ?? ''),
             email: $email !== null ? (string) $email : null,
             metadata: $metadata,
+            deleted: (bool) ($customer->deleted ?? false),
         );
     }
 
