@@ -26,6 +26,9 @@ final class LegacyCustomerMigrationRun
 
     private int $consecutiveFailures = 0;
 
+    /** @var array<string, string> customer id => user id owning it in the scope, for the current batch */
+    private array $owners = [];
+
     /** @var array<string, true> dry run: users the pre-scoping pass already counted (the DB does not exclude them) */
     private array $plannedUsers = [];
 
@@ -66,6 +69,10 @@ final class LegacyCustomerMigrationRun
         do {
             $batch = $this->source->batch($origin, $this->report->scope, $after, $this->options->batchSize);
             $fullBatch = count($batch) === $this->options->batchSize;
+            $this->owners = $this->source->owners(
+                $this->report->scope,
+                array_map(static fn (LegacyCustomerCandidate $c): string => $c->customerId, $batch)
+            );
             foreach ($batch as $candidate) {
                 if ($this->mustStop()) {
                     return;
@@ -95,6 +102,10 @@ final class LegacyCustomerMigrationRun
     {
         if (preg_match(self::CUSTOMER_ID_PATTERN, $candidate->customerId) !== 1) {
             return $this->outcome($candidate, LegacyCustomerOutcome::INVALID_ID, 'not a Stripe customer id', 0);
+        }
+        $owner = $this->owners[$candidate->customerId] ?? $candidate->userId;
+        if ($owner !== $candidate->userId) {
+            return $this->outcome($candidate, LegacyCustomerOutcome::CLAIMED_BY_OTHER_USER, 'user ' . $owner, 0);
         }
         if (isset($this->plannedUsers[$candidate->userId])) {
             return $this->outcome($candidate, LegacyCustomerOutcome::ALREADY_MAPPED, 'pre-scoping row this run', 0);
@@ -156,6 +167,10 @@ final class LegacyCustomerMigrationRun
 
     private function record(LegacyCustomerOutcome $outcome): void
     {
+        if ($outcome->status === LegacyCustomerOutcome::MIGRATED) {
+            // A later candidate of the same batch with the same id is another user's: claimed now.
+            $this->owners[$outcome->candidate->customerId] = $outcome->candidate->userId;
+        }
         $this->report->record($outcome);
         ($this->onOutcome)($outcome);
         if ($outcome->status !== LegacyCustomerOutcome::FAILED) {

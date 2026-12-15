@@ -35,6 +35,11 @@ Run the command once per mode (switch test/live) and once per subshop with its o
 ## Ignore existing, idempotent, resumable
 
 - A user who already has a row for (`stripe`, scope) is never a candidate: the candidate query excludes them.
+- A customer id belongs to one shop user. An id another user already has in this scope (or that an earlier candidate
+  of the same batch just got) is `claimed_by_other_user` and not written: sharing it would show the first user's
+  saved cards to the second. Legacy data can hold such duplicates (copied or merged accounts); resolve them by hand
+  from the report. The check is one query per batch; `oe_payments_customer.OXPAYMENTCUSTOMERID` has no index, so on
+  very large tables an index `(OXPROVIDER, OXSCOPE, OXPAYMENTCUSTOMERID)` in payment-base speeds it up.
 - A row a checkout writes while the command runs wins: the unique key (user, provider, scope) rejects the insert and
   the candidate is `already_mapped`. A pre-scoping row adopted by a checkout in the meantime is left alone too.
 - Re-running is always safe. Ctrl+C / SIGTERM finish the current candidate and print `--source=… --after=<user id>`;

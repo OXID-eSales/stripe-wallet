@@ -90,6 +90,41 @@ class LegacyCustomerSource
         ));
     }
 
+    /**
+     * Which of these customer ids a user already has in this scope - one query per batch. A customer id belongs to one
+     * shop user: mapping it to a second one would show the first user's saved cards to the second.
+     *
+     * @param list<string> $customerIds
+     *
+     * @return array<string, string> customer id => user id
+     */
+    public function owners(string $scope, array $customerIds): array
+    {
+        if ($customerIds === []) {
+            return [];
+        }
+        $params = ['provider' => StripeDefinitions::PROVIDER, 'scope' => $scope];
+        $placeholders = [];
+        foreach (array_values(array_unique($customerIds)) as $i => $customerId) {
+            $placeholders[] = ':c' . $i;
+            $params['c' . $i] = $customerId;
+        }
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT OXPAYMENTCUSTOMERID AS CUSTOMERID, OXUSERID AS USERID FROM oe_payments_customer'
+            . ' WHERE OXPROVIDER = :provider AND OXSCOPE = :scope'
+            . ' AND OXPAYMENTCUSTOMERID IN (' . implode(', ', $placeholders) . ')',
+            $params
+        );
+        $owners = [];
+        foreach ($rows as $row) {
+            if (is_string($row['CUSTOMERID'] ?? null) && is_string($row['USERID'] ?? null)) {
+                $owners[$row['CUSTOMERID']] = $row['USERID'];
+            }
+        }
+
+        return $owners;
+    }
+
     private static function integer(mixed $value): int
     {
         return is_numeric($value) ? (int) $value : 0;

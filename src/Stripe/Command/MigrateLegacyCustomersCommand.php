@@ -270,7 +270,9 @@ A legacy id names no mode and no account, so every candidate is checked with one
 retrieve with the shop's key: known -> mapped to this scope; unknown (resource_missing) ->
 left for the other mode or account; deleted at Stripe -> skipped. Nothing is overwritten:
 a user who already has a customer for this scope is never a candidate, and a customer a
-checkout stores while the command runs wins. Source columns and rows stay untouched.
+checkout stores while the command runs wins. A customer id another user already has in
+this scope is never given to a second user (claimed_by_other_user): it would show that
+user's saved cards. Source columns and rows stay untouched.
 
 Large data: candidates are read in keyset-paginated batches, Stripe calls are paced
 (--rate, keep it well below your account's limit - the live checkout shares it) and

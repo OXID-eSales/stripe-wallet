@@ -17,6 +17,8 @@ final readonly class LegacyCustomerOutcome
     public const MIGRATED = 'migrated';
     /** The user already has a customer for this scope (written by a checkout, or earlier in this run). */
     public const ALREADY_MAPPED = 'already_mapped';
+    /** Another shop user already has this customer id in this scope; it is never shared. */
+    public const CLAIMED_BY_OTHER_USER = 'claimed_by_other_user';
     /** Stripe does not know the id with this shop's key: it belongs to the other mode or another account. */
     public const NOT_IN_SCOPE = 'not_in_scope';
     /** The customer was deleted at Stripe. */
@@ -29,6 +31,7 @@ final readonly class LegacyCustomerOutcome
     public const STATUSES = [
         self::MIGRATED,
         self::ALREADY_MAPPED,
+        self::CLAIMED_BY_OTHER_USER,
         self::NOT_IN_SCOPE,
         self::DELETED,
         self::INVALID_ID,

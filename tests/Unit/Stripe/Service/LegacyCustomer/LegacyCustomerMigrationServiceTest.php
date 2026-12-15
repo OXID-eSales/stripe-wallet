@@ -58,6 +58,9 @@ final class LegacyCustomerMigrationServiceTest extends TestCase
 
     private bool $legacyColumnExists = true;
 
+    /** @var array<string, string> customer id => user id that has it in the scope (DB) */
+    private array $dbOwners = [];
+
     private LegacyCustomerAdopter&MockObject $adopter;
     private LegacyCustomerMigrationLock&MockObject $lock;
     private StripeCustomerScopeInterface&MockObject $scope;
@@ -109,6 +112,31 @@ final class LegacyCustomerMigrationServiceTest extends TestCase
 
         $this->assertSame(1, $report->countOf(LegacyCustomerOutcome::NOT_IN_SCOPE));
         $this->assertSame(1, $report->countOf(LegacyCustomerOutcome::DELETED));
+    }
+
+    /**
+     * A customer id is one shop user's: giving it to a second user would show the first user's saved cards.
+     */
+    public function testMigrate_CustomerIdAnotherUserHasInTheScope_IsNeverShared(): void
+    {
+        $this->legacyCandidates(['u1' => 'cus_TAKEN', 'u2' => 'cus_OWN']);
+        $this->dbOwners = ['cus_TAKEN' => 'u9', 'cus_OWN' => 'u2'];
+        $this->adopter->expects($this->once())->method('adopt');
+
+        $report = $this->migrate($this->options(apply: true));
+
+        $this->assertSame(1, $report->countOf(LegacyCustomerOutcome::CLAIMED_BY_OTHER_USER));
+        $this->assertSame(['cus_OWN'], $this->stripeCalls, 'no Stripe call for a claimed id');
+    }
+
+    public function testMigrate_SameCustomerIdTwiceInABatch_GoesToTheFirstUserOnly(): void
+    {
+        $this->legacyCandidates(['u1' => 'cus_DUP', 'u2' => 'cus_DUP']);
+
+        $report = $this->migrate($this->options(apply: false));
+
+        $this->assertSame(1, $report->countOf(LegacyCustomerOutcome::MIGRATED));
+        $this->assertSame(1, $report->countOf(LegacyCustomerOutcome::CLAIMED_BY_OTHER_USER));
     }
 
     public function testMigrate_ValueThatIsNoCustomerId_IsSkippedWithoutAStripeCall(): void
@@ -349,6 +377,9 @@ final class LegacyCustomerMigrationServiceTest extends TestCase
             fn (string $origin): bool => $origin !== 'legacy-module' || $this->legacyColumnExists
         );
         $source->method('count')->willReturn(7);
+        $source->method('owners')->willReturnCallback(
+            fn (string $scope, array $ids): array => array_intersect_key($this->dbOwners, array_flip($ids))
+        );
         $source->method('batch')->willReturnCallback(
             function (string $origin, string $scope, string $after, int $size): array {
                 $this->batchCalls[] = [$origin, $after];
