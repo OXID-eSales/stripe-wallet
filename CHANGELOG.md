@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   so only cards saved this way are shown). Guests never get saved cards. The customer comes only from the shop's
   session user. Merchant docs: `docs/for_merchant/04-saved-cards.md`.
 
+- **Saved cards in the one-page checkout and headless storefronts (STRP-189, Bartosz Sosnowski).** The OPC /
+  headless path (`StripePaymentHandler`) passed no Stripe customer, so saved cards (and the e-mail prefill) reached
+  only the classic checkout. `StripeCheckoutCustomerResolver` is now the one customer rule of every Checkout Session
+  (classic, OPC, headless): saved cards for a registered customer, e-mail prefill unchanged, never saved cards for a
+  guest; the user comes from the server-side checkout context only.
+
 ### Changed
 - **The Stripe customer of a user is kept per Stripe account and mode (STRP-188).** `StripeCustomerScope` supplies
   `<account id>:<live|test>`; payment-base stores the mapping per user, provider and scope (needs payment-base with

@@ -89,6 +89,7 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
     private ShopOrderRewriterInterface&MockObject $orderRewriter;
     private ?OpenCheckoutAttemptRegistry $openAttempts = null;
     private ?CheckoutInFlightGuard $inFlightGuard = null;
+    private ?\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface $customerResolver = null;
     private bool $wireTheSharedChain = true;
     private bool $orderCreationClaimWon = true;
 
@@ -257,6 +258,58 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
         self::assertSame(['sessionId', 'prepare:' . StripeDefinitions::STRIPE_WALLET_PAYMENT_ID, 'sessionId', 'sessionId'], $handler->sessionCalls);
         self::assertSame('redirect', $result->getMetadataValue('renderMode'));
         self::assertNull($this->contract->getMetadata('basket_id'));
+    }
+
+    /**
+     * STRP-189: an OPC session gets the Stripe customer and the saved-cards offer by the classic checkout's rule,
+     * for the user OPC put into the payment context.
+     */
+    public function testTheOpcPathGivesTheSessionTheCustomerAndTheSavedCardsOffer(): void
+    {
+        $this->shopOrderService->method('createOrder')->willReturn($this->orderResponse());
+        $this->checkoutSessionService->method('buildSuccessUrl')->willReturn('https://shop.example.com/index.php?cl=order&fnc=checkoutSuccess');
+        $this->checkoutSessionService->method('buildCancelUrl')->willReturn('https://shop.example.com/index.php?cl=payment');
+        $resolver = $this->createMock(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class);
+        $resolver->expects($this->once())->method('resolve')
+            ->with($this->callback(static fn (?object $user): bool => $user !== null && $user->getId() === 'user_123'), 'user_123')
+            ->willReturn(['customerId' => 'cus_opc', 'savedCards' => true]);
+        $this->customerResolver = $resolver;
+        $sent = [];
+        $this->checkoutSessionService->expects($this->once())->method('createSession')
+            ->willReturnCallback(function () use (&$sent): CheckoutSessionResult {
+                $sent = func_get_args();
+
+                return CheckoutSessionResult::success('cs_1', 'https://checkout.stripe.com/c/cs_1');
+            });
+
+        $result = $this->handler()->processPayment($this->opcContext());
+
+        self::assertTrue($result->isSuccess(), (string) $result->getErrorMessage());
+        self::assertSame('cus_opc', $sent[8] ?? null, 'stripeCustomerId');
+        self::assertTrue($sent[10] ?? false, 'savedCards');
+    }
+
+    public function testAnOpcSessionWithoutACustomerOffersNoSavedCards(): void
+    {
+        $this->shopOrderService->method('createOrder')->willReturn($this->orderResponse());
+        $this->checkoutSessionService->method('buildSuccessUrl')->willReturn('https://shop.example.com/index.php?cl=order&fnc=checkoutSuccess');
+        $this->checkoutSessionService->method('buildCancelUrl')->willReturn('https://shop.example.com/index.php?cl=payment');
+        $resolver = $this->createMock(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['customerId' => null, 'savedCards' => false]);
+        $this->customerResolver = $resolver;
+        $sent = [];
+        $this->checkoutSessionService->method('createSession')
+            ->willReturnCallback(function () use (&$sent): CheckoutSessionResult {
+                $sent = func_get_args();
+
+                return CheckoutSessionResult::success('cs_1', 'https://checkout.stripe.com/c/cs_1');
+            });
+
+        $this->handler()->processPayment($this->opcContext());
+
+        self::assertArrayHasKey(10, $sent, 'createSession must receive the saved-cards flag');
+        self::assertNull($sent[8], 'stripeCustomerId');
+        self::assertFalse($sent[10], 'savedCards');
     }
 
     /**
@@ -474,6 +527,7 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
             $language,
             $iframe,
             $this->inFlightGuard ?? $this->createStub(CheckoutInFlightGuard::class),
+            $this->customerResolver ?? $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false]]),
         );
     }
 

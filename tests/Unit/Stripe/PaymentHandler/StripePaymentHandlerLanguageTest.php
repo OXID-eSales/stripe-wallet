@@ -145,7 +145,8 @@ final class StripePaymentHandlerLanguageTest extends TestCase
             new \Psr\Log\NullLogger(),
             $resolver,
             $this->createStub(\OxidEsales\PaymentBase\Service\IframeCheckoutSettingsInterface::class),
-            $this->createStub(\OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard::class)
+            $this->createStub(\OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard::class),
+            $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false]])
         ) extends StripePaymentHandler {
             public function __construct(
                 ContractServiceInterface $contractService,
@@ -157,7 +158,8 @@ final class StripePaymentHandlerLanguageTest extends TestCase
                 LoggerInterface $logger,
                 LanguageResolverInterface $resolver,
                 \OxidEsales\PaymentBase\Service\IframeCheckoutSettingsInterface $iframeSettings,
-                \OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard $inFlightGuard
+                \OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard $inFlightGuard,
+                \OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface $customerResolver
             ) {
                 parent::__construct(
                     $contractService,
@@ -173,7 +175,8 @@ final class StripePaymentHandlerLanguageTest extends TestCase
                     $logger,
                     $resolver,
                     $iframeSettings,
-                    $inFlightGuard
+                    $inFlightGuard,
+                    $customerResolver
                 );
             }
 

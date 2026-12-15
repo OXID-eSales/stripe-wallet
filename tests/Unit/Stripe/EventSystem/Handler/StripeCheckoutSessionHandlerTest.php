@@ -77,9 +77,13 @@ class StripeCheckoutSessionHandlerTest extends TestCase
             $this->contractRepository,
             $this->tokenService,
             $this->shopAdapter,
-            $this->customerService,
-            $this->config,
-            new \OxidEsales\PaymentBase\Logging\ThrowableSummary([]),
+            // STRP-189: the real customer rule over this test's config and customer-service doubles.
+            new \OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolver(
+                $this->config,
+                $this->customerService,
+                new \OxidEsales\PaymentBase\Logging\ThrowableSummary([]),
+                new \Psr\Log\NullLogger()
+            ),
             $this->createStub(\OxidEsales\PaymentBase\Service\FileLoggerInterface::class),
             $iframeSettings
         );

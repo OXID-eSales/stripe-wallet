@@ -31,6 +31,7 @@ use OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface;
 use OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface;
 use OxidEsales\Payments\Stripe\Service\Result\CheckoutSessionResult;
 use OxidEsales\Payments\Stripe\Service\ShopStripeAccountInterface;
+use OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolver;
 use OxidEsales\Payments\Stripe\Service\StripeCustomerScope;
 use OxidEsales\Payments\Stripe\Service\StripeCustomerService;
 use OxidEsales\Payments\Stripe\Service\StripeCustomerServiceInterface;
@@ -120,9 +121,7 @@ final class SavedCardsSecurityTest extends TestCase
             $this->createMock(ContractRepositoryInterface::class),
             $tokens,
             $shop,
-            $customers,
-            $config,
-            new ThrowableSummary([]),
+            new StripeCheckoutCustomerResolver($config, $customers, new ThrowableSummary([]), new NullLogger()),
             $this->createStub(FileLoggerInterface::class),
             $this->createStub(IframeCheckoutSettingsInterface::class)
         ))->handle(new StripeCheckoutSessionRequestEvent($context));

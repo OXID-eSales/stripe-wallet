@@ -367,6 +367,8 @@ services:
       # (ContractDraftCompletedEvent -> EarlyOrderCreationHandler), as in every
       # other checkout: it retires the attempt the session left open first.
       $eventDispatcher: '@OxidEsales\PaymentBase\EventSystem\EventDispatcherInterface'
+      # STRP-189: OPC / headless sessions get the customer (and saved cards) by the same rule as the classic checkout.
+      $customerResolver: '@OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface'
     tags:
       - { name: oe.payment.handler }
     public: true
@@ -562,6 +564,15 @@ services:
       $scope: '@OxidEsales\Payments\Stripe\Service\StripeCustomerScopeInterface'
     public: false
 
+  # STRP-189: the one customer rule of every Stripe Checkout Session (classic, OPC, headless).
+  OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface:
+    class: OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolver
+    arguments:
+      $config: '@OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface'
+      $customers: '@OxidEsales\Payments\Stripe\Service\StripeCustomerServiceInterface'
+      $logger: '@oxid_esales.monolog.logger'
+    public: false
+
   OxidEsales\Payments\Stripe\Service\StripeCustomerScopeInterface:
     class: OxidEsales\Payments\Stripe\Service\StripeCustomerScope
     arguments:
@@ -616,8 +627,7 @@ services:
       $contractRepository: '@OxidEsales\PaymentBase\Repository\ContractRepositoryInterface'
       $returnTokens: '@OxidEsales\PaymentBase\Checkout\Return\ContractReturnTokenServiceInterface'
       $shopAdapter: '@OxidEsales\PaymentBase\Adapter\ShopAdapterInterface'
-      $customerService: '@OxidEsales\Payments\Stripe\Service\StripeCustomerServiceInterface'
-      $config: '@OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface'
+      $customerResolver: '@OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface'
       $eventLogger: '@stripe.events.file_logger'
       $iframeSettings: '@OxidEsales\PaymentBase\Service\IframeCheckoutSettingsInterface'
     tags:

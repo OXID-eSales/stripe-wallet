@@ -25,6 +25,7 @@ use OxidEsales\PaymentBase\Repository\ContractRepositoryInterface;
 use OxidEsales\PaymentBase\Service\ContractServiceInterface;
 use OxidEsales\PaymentBase\Service\IframeCheckoutSettingsInterface;
 use OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard;
+use OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface;
 use OxidEsales\PaymentBase\Checkout\Return\ContractReturnTokenServiceInterface;
 use OxidEsales\PaymentBase\Checkout\Return\ReturnAccessGuard;
 use OxidEsales\Payments\Stripe\Controller\ControllerRequestHelper;
@@ -70,7 +71,9 @@ class StripePaymentHandler implements ContractFirstPaymentHandlerInterface
         private readonly LoggerInterface $logger,
         private readonly LanguageResolverInterface $languageResolver,
         private readonly IframeCheckoutSettingsInterface $iframeSettings,
-        private readonly CheckoutInFlightGuard $inFlightGuard
+        private readonly CheckoutInFlightGuard $inFlightGuard,
+        // STRP-189: the customer (and saved cards) of the OPC / headless session, by the classic checkout's rule.
+        private readonly StripeCheckoutCustomerResolverInterface $customerResolver
     ) {
     }
 
@@ -372,6 +375,10 @@ class StripePaymentHandler implements ContractFirstPaymentHandlerInterface
             ? $request->returnUrls()
             : $this->shopUrls($contract);
 
+        // STRP-189: the user OPC / the headless context put into the payment context - the session's own user.
+        $user = $context->getUser();
+        $customer = $this->customerResolver->resolve($user, $this->resolveUserId($user));
+
         return $this->checkoutSessionService->createSession(
             contractId: $contractId,
             basketSnapshot: $contract->getBasketSnapshot(),
@@ -381,7 +388,9 @@ class StripePaymentHandler implements ContractFirstPaymentHandlerInterface
             captureMode: $this->config->getCaptureMode(),
             orderId: $contract->getOrderId(),
             orderNumber: $orderNumber,
+            stripeCustomerId: $customer['customerId'],
             embedded: $headless ? $request->isEmbedded() : $this->isIframeMode(),
+            savedCards: $customer['savedCards'],
         );
     }
 

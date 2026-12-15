@@ -29,7 +29,8 @@ The setting is per shop. It is independent of **Send customer email address to S
 
 ## What the customer sees
 
-All of it happens on Stripe's own checkout page (hosted or embedded):
+All of it happens on Stripe's own checkout page (hosted or embedded) — in the classic checkout, the one-page
+checkout and headless storefronts alike:
 
 | Order | What Stripe Checkout shows |
 |---|---|

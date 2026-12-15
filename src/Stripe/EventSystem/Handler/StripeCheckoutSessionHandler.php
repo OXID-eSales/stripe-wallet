@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OxidEsales\Payments\Stripe\EventSystem\Handler;
 
 use OxidEsales\Payments\Stripe\Core\ShopParameter;
-use OxidEsales\PaymentBase\Logging\ThrowableSummaryInterface;
 use OxidEsales\Payments\Stripe\Core\ShopId;
 use OxidEsales\PaymentBase\Adapter\ShopAdapterInterface;
 use OxidEsales\PaymentBase\Contract\PaymentContractInterface;
@@ -17,8 +16,7 @@ use OxidEsales\PaymentBase\Service\IframeCheckoutSettingsInterface;
 use OxidEsales\PaymentBase\Checkout\Return\ContractReturnTokenServiceInterface;
 use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
 use OxidEsales\Payments\Stripe\Service\CheckoutSessionServiceInterface;
-use OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface;
-use OxidEsales\Payments\Stripe\Service\StripeCustomerServiceInterface;
+use OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface;
 use OxidEsales\Payments\Stripe\EventSystem\Event\StripeCheckoutSessionRequestEvent;
 use RuntimeException;
 
@@ -43,9 +41,8 @@ class StripeCheckoutSessionHandler implements HandlerInterface
         private readonly ContractRepositoryInterface $contractRepository,
         private readonly ContractReturnTokenServiceInterface $returnTokens,
         private readonly ShopAdapterInterface $shopAdapter,
-        private readonly StripeCustomerServiceInterface $customerService,
-        private readonly ModuleConfigurationServiceInterface $config,
-        private readonly ThrowableSummaryInterface $throwableSummary,
+        // STRP-189: the one customer rule shared with the OPC / headless path (StripePaymentHandler).
+        private readonly StripeCheckoutCustomerResolverInterface $customerResolver,
         private readonly FileLoggerInterface $eventLogger,
         private readonly IframeCheckoutSettingsInterface $iframeSettings
     ) {
@@ -79,7 +76,10 @@ class StripeCheckoutSessionHandler implements HandlerInterface
 
         // Build checkout parameters and resolve customer
         $params = $this->buildCheckoutParams($context, $contract);
-        $customer = $this->resolveCustomer($context);
+        $customer = $this->customerResolver->resolve(
+            $context->getUser(),
+            $this->getContextString($context, 'userId', '')
+        );
         $stripeCustomerId = $customer['customerId'];
 
         $this->logEvent('StripeCheckoutSessionHandler: Creating checkout session', [
@@ -176,85 +176,6 @@ class StripeCheckoutSessionHandler implements HandlerInterface
     }
 
     /**
-     * The Stripe Customer of the context user and whether the session offers saved cards.
-     *
-     * stripe-saved-cards (STRP-188): saved cards are for registered customers only - a guest account cannot come back
-     * to its cards. E-mail prefill keeps creating a customer for any user, as it always did. The user is the one of the
-     * server-side event context; nothing in the request can name a user or a customer. A failure to resolve the
-     * customer never stops the checkout: it continues without a customer and without saved cards.
-     *
-     * @return array{customerId: ?string, savedCards: bool}
-     */
-    private function resolveCustomer(EventContext $context): array
-    {
-        $none = ['customerId' => null, 'savedCards' => false];
-        $savedCards = $this->config->areSavedCardsEnabled();
-        $emailPrefill = $this->config->shouldProvideCustomerEmail();
-        if (!$savedCards && !$emailPrefill) {
-            return $none;
-        }
-
-        $customerData = $this->extractCustomerData($context);
-        if ($customerData === null) {
-            return $none;
-        }
-        $offerSavedCards = $savedCards && $customerData['registered'];
-        if (!$offerSavedCards && !$emailPrefill) {
-            return $none;
-        }
-
-        try {
-            $customerId = $this->customerService->resolveStripeCustomerId(
-                $customerData['userId'],
-                $customerData['email'],
-                $customerData['name']
-            );
-        } catch (\Throwable $e) {
-            $this->logEvent('StripeCheckoutSessionHandler: Failed to resolve customer', [
-                'userId' => $customerData['userId'],
-                'throwable' => $this->throwableSummary->fromThrowable($e),
-            ]);
-            return $none;
-        }
-
-        return ['customerId' => $customerId, 'savedCards' => $offerSavedCards];
-    }
-
-    /**
-     * Extract customer data (userId, email, name) from event context.
-     *
-     * @return array{userId: string, email: string, name: string, registered: bool}|null
-     */
-    private function extractCustomerData(EventContext $context): ?array
-    {
-        $userId = $this->getContextString($context, 'userId', '');
-        if ($userId === '') {
-            return null;
-        }
-
-        $user = $context->getUser();
-        if ($user === null) {
-            return null;
-        }
-
-        $email = $this->getUserFieldString($user, 'oxusername');
-        if ($email === '') {
-            return null;
-        }
-
-        $firstName = $this->getUserFieldString($user, 'oxfname');
-        $lastName = $this->getUserFieldString($user, 'oxlname');
-
-        return [
-            'userId' => $userId,
-            'email' => $email,
-            'name' => trim($firstName . ' ' . $lastName),
-            // An OXID guest account has no password.
-            'registered' => $this->getUserFieldString($user, 'oxpassword') !== '',
-        ];
-    }
-
-    /**
      * @throws RuntimeException when the context names no shop
      */
     private function shopIdOf(EventContext $context): int
@@ -272,21 +193,6 @@ class StripeCheckoutSessionHandler implements HandlerInterface
         $value = $context->get($key, $default);
 
         return is_string($value) ? $value : $default;
-    }
-
-    /**
-     * Extract a string field from an OXID user object via getFieldData().
-     */
-    private function getUserFieldString(object $user, string $fieldName): string
-    {
-        if (!method_exists($user, 'getFieldData')) {
-            return '';
-        }
-
-        /** @phpstan-ignore-next-line OXID core: getFieldData() on dynamic user object */
-        $value = $user->getFieldData($fieldName);
-
-        return is_string($value) ? $value : '';
     }
 
     /**

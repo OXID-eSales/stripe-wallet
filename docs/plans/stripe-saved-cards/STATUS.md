@@ -17,3 +17,5 @@
 | TASK-T04 | E2E on pay1 | BLOCKED | needs deploy of both branches to pay1 |
 
 Plan gap: OPC / headless path (StripePaymentHandler) passes no Stripe customer — amendment needed.
+
+STRP-189 (2026-12-15): the OPC / headless gap is closed on branch feat/STRP-189-opc-saved-cards — StripeCheckoutCustomerResolver is the one customer rule of classic, OPC and headless sessions.
