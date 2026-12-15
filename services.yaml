@@ -194,6 +194,9 @@ services:
       - 'src/Stripe/Service/LanguageTranslatorInterface.php'
       # STRP-129: array-arg constructor — wired explicitly via ValidationRulesProvider factory
       - 'src/Stripe/Service/AllowedSymbolsDescriber.php'
+      # STRP-188 phase 2: value objects and per-run classes with scalar constructor args; the services of this
+      # directory are wired explicitly (see "stripe:migrate-legacy-customers" below).
+      - 'src/Stripe/Service/LegacyCustomer/*'
     public: true
 
   # Sprint 114.11b (S2): Extracted from ModuleConfigurationService — URL construction.
