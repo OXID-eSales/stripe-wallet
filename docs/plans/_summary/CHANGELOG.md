@@ -1,1 +1,2 @@
 - **[gaad-plan-new]** `stripe-saved-cards` v1.0.0 — plan created: 5 UCs, 1 sprint, 13 tasks total (depends on payment-base plan `payment-customer-scope`)
+- **[gaad-task-run]** `stripe-saved-cards` — sprint-01 partial: 11/13 tasks GREEN; TASK-001 + TASK-T04 blocked; OPC path gap found

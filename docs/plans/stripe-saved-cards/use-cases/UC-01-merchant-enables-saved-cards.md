@@ -26,11 +26,11 @@ activation or migration.
 - Shop account id unknown (webhook never registered) → the setting can be on, but no customer is created (UC-05 exception) and a warning is logged once per checkout.
 
 ## Acceptance Criteria
-- [ ] **AC-01:** Given a fresh install, When the merchant opens the Stripe settings, Then "Saved cards" is present in `STRIPE_GENERAL`, unchecked, with DE and EN label + help text.
-- [ ] **AC-02:** Given "Saved cards" is ON and "Provide customer e-mail" is OFF, When `areSavedCardsEnabled()` is called, Then it returns true and `shouldProvideCustomerEmail()` still returns false (the settings are independent).
-- [ ] **AC-03:** Given "Saved cards" is ON in shop 2 only, When `areSavedCardsEnabled()` runs in shop 1, Then it returns false.
-- [ ] **AC-04:** Given a shop upgraded from a version where `blStripeProvideCustomerEmailAddress = 1` and `blStripeSavedCards` was never stored, When the module is activated, Then `blStripeSavedCards` is 1; Given it was stored as 0 by the merchant, Then activation leaves it 0.
-- [ ] **AC-05:** Given a shop upgraded with both settings in their pre-update state, When a logged-in user checks out, Then the Checkout Session params equal the pre-update params except the additive `payment_method_remove` when saved cards were taken over (no shop with both settings OFF sees any change), and module activation makes no Stripe API call.
+- [x] **AC-01:** Given a fresh install, When the merchant opens the Stripe settings, Then "Saved cards" is present in `STRIPE_GENERAL`, unchecked, with DE and EN label + help text.
+- [x] **AC-02:** Given "Saved cards" is ON and "Provide customer e-mail" is OFF, When `areSavedCardsEnabled()` is called, Then it returns true and `shouldProvideCustomerEmail()` still returns false (the settings are independent).
+- [x] **AC-03:** Given "Saved cards" is ON in shop 2 only, When `areSavedCardsEnabled()` runs in shop 1, Then it returns false.
+- [x] **AC-04:** Given a shop upgraded from a version where `blStripeProvideCustomerEmailAddress = 1` and `blStripeSavedCards` was never stored, When the module is activated, Then `blStripeSavedCards` is 1; Given it was stored as 0 by the merchant, Then activation leaves it 0.
+- [x] **AC-05:** Given a shop upgraded with both settings in their pre-update state, When a logged-in user checks out, Then the Checkout Session params equal the pre-update params except the additive `payment_method_remove` when saved cards were taken over (no shop with both settings OFF sees any change), and module activation makes no Stripe API call.
 
 ## Files to implement
 - `metadata.php` — new setting `blStripeSavedCards` (bool, default `0`, group `STRIPE_GENERAL`)

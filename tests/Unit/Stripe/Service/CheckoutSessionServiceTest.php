@@ -631,7 +631,9 @@ class CheckoutSessionServiceTest extends TestCase
         );
 
         $this->assertSame('cus_test_123', $capturedParams['customer']);
-        $this->assertSame('enabled', $capturedParams['saved_payment_method_options']['payment_method_save']);
+        // stripe-saved-cards: a customer alone is e-mail prefill; saving cards needs the saved-cards flag
+        // (CheckoutSessionServiceSavedCardsTest).
+        $this->assertArrayNotHasKey('saved_payment_method_options', $capturedParams);
     }
 
     public function testCreateSessionWithoutStripeCustomerIdOmitsCustomerParam(): void

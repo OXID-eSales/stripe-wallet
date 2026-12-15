@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Saved cards for logged-in customers (STRP-188 phase 1, Bartosz Sosnowski).** New setting **Saved cards for
+  logged-in customers** (`blStripeSavedCards`, General, per shop, default off). A logged-in customer can save a card in
+  Stripe Checkout ("save my card"), pay with it at the next order and remove it there
+  (`saved_payment_method_options`: `payment_method_save` + `payment_method_remove`; Stripe's default redisplay filter,
+  so only cards saved this way are shown). Guests never get saved cards. The customer comes only from the shop's
+  session user. Merchant docs: `docs/for_merchant/04-saved-cards.md`.
+
+### Changed
+- **The Stripe customer of a user is kept per Stripe account and mode (STRP-188).** `StripeCustomerScope` supplies
+  `<account id>:<live|test>`; payment-base stores the mapping per user, provider and scope (needs payment-base with
+  `payment-customer-scope`). Switching test/live or subshops on other accounts no longer replaces the customer - and
+  its saved cards - of the other mode or account. No account id known: no customer, the checkout continues without.
+- **"Send customer email address to Stripe" is e-mail prefill only.** Offering "save my card" moved to the new setting.
+
+### After the update
+- Nothing to do: no Stripe call on activation, no manual step. A shop that had **Send customer email address to
+  Stripe** on gets **Saved cards** on once (first activation), so its customers keep the checkbox they know; the only
+  visible addition is the remove action. Customers with an existing Stripe customer keep it: it is taken over at their
+  next order.
+
 ## [v3.5.0-rc7 - 2026-11-24]
 
 ### Added

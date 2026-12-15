@@ -41,6 +41,11 @@ interface ModuleConfigurationServiceInterface
 
     public function shouldProvideCustomerEmail(): bool;
 
+    /**
+     * stripe-saved-cards: logged-in customers may save, reuse and remove cards in Stripe Checkout.
+     */
+    public function areSavedCardsEnabled(): bool;
+
     public function getWebhookUrl(): string;
 
     /** The classic admin's settings page of this module for the current shop. */

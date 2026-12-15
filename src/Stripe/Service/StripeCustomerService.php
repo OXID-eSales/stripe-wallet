@@ -13,14 +13,19 @@ use OxidEsales\PaymentBase\Logging\ThrowableSummaryInterface;
 use DateTimeImmutable;
 use OxidEsales\PaymentBase\Adapter\Exception\PaymentAdapterException;
 use OxidEsales\PaymentBase\Contract\PaymentCustomer;
+use OxidEsales\PaymentBase\Repository\PaymentCustomerAlreadyExistsException;
 use OxidEsales\PaymentBase\Repository\PaymentCustomerRepositoryInterface;
+use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
 use OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface;
 use Psr\Log\LoggerInterface;
 
 /**
  * Resolves or creates Stripe Customer objects for OXID users.
  *
- * Stripe Customer lifecycle.
+ * stripe-saved-cards (STRP-188) UC-05: the mapping user -> cus_ is kept per Stripe scope (account + mode, supplied by
+ * StripeCustomerScope; payment-base stores it per user, provider and scope). Switching test <-> live or running
+ * subshops on other accounts resolves another scope's row, never overwrites one - the saved cards of every scope stay
+ * reachable. A row written before scoping is adopted lazily, once Stripe confirms its customer in the current scope.
  *
  * @since 2.0.0
  */
@@ -29,62 +34,137 @@ class StripeCustomerService implements StripeCustomerServiceInterface
     /** Stripe's error code for "this object does not exist". */
     private const STRIPE_ERROR_RESOURCE_MISSING = 'resource_missing';
 
-
     public function __construct(
         private readonly PaymentCustomerRepositoryInterface $customerRepository,
         private readonly StripeAdapterFactoryInterface $adapterFactory,
         private readonly CustomerDataSanitizer $sanitizer,
         private readonly ThrowableSummaryInterface $throwableSummary,
         private readonly LoggerInterface $logger,
+        private readonly StripeCustomerScopeInterface $scope,
     ) {
     }
 
+    /**
+     * @throws StripeCustomerScopeUnknownException when the shop's Stripe account is not known
+     */
     public function resolveStripeCustomerId(string $userId, string $email, string $name): string
     {
-        $existing = $this->customerRepository->findByUserId($userId);
-        if ($existing !== null && $existing->getPaymentCustomerId() !== null) {
-            if ($this->stripeCustomerExists($existing->getPaymentCustomerId())) {
-                $this->logger->debug('Reusing existing Stripe Customer', [
-                    'userId' => $userId,
-                    'customerId' => $existing->getPaymentCustomerId(),
-                ]);
-                return $existing->getPaymentCustomerId();
-            }
+        $scope = $this->scope->current();
 
+        $scoped = $this->customerRepository->findByUserId($userId, StripeDefinitions::PROVIDER, $scope);
+        $scopedId = $scoped?->getPaymentCustomerId();
+        if ($scopedId !== null && $scopedId !== '' && $this->stripeCustomerExists($scopedId)) {
+            $this->logger->debug('Reusing existing Stripe Customer', ['userId' => $userId, 'customerId' => $scopedId]);
+
+            return $scopedId;
+        }
+        if ($scoped === null) {
+            $adopted = $this->adoptExisting($userId, $scope);
+            if ($adopted !== null) {
+                return $adopted;
+            }
+        } else {
             $this->logger->warning('Stale Stripe Customer ID, creating new one', [
                 'userId' => $userId,
-                'staleCustomerId' => $existing->getPaymentCustomerId(),
+                'staleCustomerId' => $scopedId,
             ]);
         }
 
-        $adapter = $this->adapterFactory->getStripeAdapter();
-        $stripeCustomer = $adapter->createStripeCustomer([
+        $customerId = $this->createStripeCustomer($userId, $email, $name);
+        $now = new DateTimeImmutable();
+        if ($scoped !== null) {
+            // resource_missing: replaces the customer of THIS scope only.
+            $scoped->setPaymentCustomerId($customerId);
+            $scoped->setUpdatedAt($now);
+            $this->customerRepository->save($scoped);
+
+            return $customerId;
+        }
+
+        $record = new PaymentCustomer(
+            bin2hex(random_bytes(16)),
+            $userId,
+            $now,
+            $now,
+            StripeDefinitions::PROVIDER,
+            $scope
+        );
+        $record->setPaymentCustomerId($customerId);
+        try {
+            $this->customerRepository->save($record);
+        } catch (PaymentCustomerAlreadyExistsException) {
+            return $this->winnerOfTheRace($userId, $scope, $customerId);
+        }
+
+        return $customerId;
+    }
+
+    /**
+     * A customer the user already has but that no row of this scope names: the row written before scoping, when Stripe
+     * knows its customer in this scope. The one step a phase-2 adapter (customers of the legacy Stripe module) can be
+     * placed in front of.
+     */
+    private function adoptExisting(string $userId, string $scope): ?string
+    {
+        $preScoping = $this->customerRepository->findPreScoping($userId);
+        $customerId = $preScoping?->getPaymentCustomerId();
+        if (
+            $preScoping === null
+            || $customerId === null
+            || $customerId === ''
+            || !$this->stripeCustomerExists($customerId)
+        ) {
+            // A customer unknown here may belong to the other mode or account: the row is left for that scope.
+            return null;
+        }
+
+        $preScoping->assignScope(StripeDefinitions::PROVIDER, $scope);
+        $preScoping->setUpdatedAt(new DateTimeImmutable());
+        try {
+            $this->customerRepository->save($preScoping);
+        } catch (PaymentCustomerAlreadyExistsException) {
+            return $this->winnerOfTheRace($userId, $scope, null);
+        }
+        $this->logger->info('Adopted the Stripe Customer written before scoping', [
+            'userId' => $userId,
+            'customerId' => $customerId,
+            'scope' => $scope,
+        ]);
+
+        return $customerId;
+    }
+
+    /**
+     * Another checkout of the same user stored its customer for this scope first: use that one. The customer this
+     * checkout created (if any) is kept in no mapping.
+     */
+    private function winnerOfTheRace(string $userId, string $scope, ?string $ownCustomerId): string
+    {
+        $winner = $this->customerRepository
+            ->findByUserId($userId, StripeDefinitions::PROVIDER, $scope)
+            ?->getPaymentCustomerId();
+        if ($winner === null || $winner === '') {
+            throw new \RuntimeException(
+                'The Stripe Customer row of a parallel checkout disappeared; retry the checkout'
+            );
+        }
+        $this->logger->info('A parallel checkout stored the Stripe Customer first; using it', [
+            'userId' => $userId,
+            'customerId' => $winner,
+            'discardedCustomerId' => $ownCustomerId,
+        ]);
+
+        return $winner;
+    }
+
+    private function createStripeCustomer(string $userId, string $email, string $name): string
+    {
+        $stripeCustomer = $this->adapterFactory->getStripeAdapter()->createStripeCustomer([
             'email' => $this->sanitizer->sanitize($email, 320),
             'name' => $this->sanitizer->sanitize($name),
             'metadata' => ['oxid_user_id' => $userId],
         ]);
-
-        $now = new DateTimeImmutable();
-
-        if ($existing !== null) {
-            $existing->setPaymentCustomerId($stripeCustomer->id);
-            $existing->setUpdatedAt($now);
-            $this->customerRepository->save($existing);
-        } else {
-            $record = new PaymentCustomer(
-                bin2hex(random_bytes(16)),
-                $userId,
-                $now,
-                $now
-            );
-            $record->setPaymentCustomerId($stripeCustomer->id);
-            $this->customerRepository->save($record);
-        }
-
-        $this->logger->info('Created Stripe Customer', [
-            'userId' => $userId,
-            'customerId' => $stripeCustomer->id,
-        ]);
+        $this->logger->info('Created Stripe Customer', ['userId' => $userId, 'customerId' => $stripeCustomer->id]);
 
         return $stripeCustomer->id;
     }

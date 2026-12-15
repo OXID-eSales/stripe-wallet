@@ -249,6 +249,7 @@ final class FileLoggerFactoryGatingTest extends TestCase
             public function getWebhookSecret(): string { return ''; }
             public function getWebhookEndpoint(): string { return ''; }
             public function shouldProvideCustomerEmail(): bool { return false; }
+            public function areSavedCardsEnabled(): bool { return false; }
             public function getWebhookUrl(): string { return ''; }
             public function getClassicSettingsUrl(): string { return ''; }
             public function isConfigured(): bool { return false; }

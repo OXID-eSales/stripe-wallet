@@ -29,6 +29,8 @@ $aLang = array(
     'SHOP_MODULE_blStripeProvideCustomerEmailAddress'   => 'Kunden-E-Mail-Adresse an Stripe senden',
 
     'HELP_SHOP_MODULE_blStripeProvideCustomerEmailAddress' => 'Ist diese Option aktiviert so, wird bei einer Stripe-Bestellung die Kunden-EMailadresse ebenfalls übergeben. Das überschreibt die Standard-E-Mail-Einstellungen im Stripe-Account für diese Bestellung. Somit werden die Benachrichtigungen zu dieser Bestellung an die Kunden-EMail-Adresse gesendet, statt an die Stripe-Account-EMail-Adresse.',
+    'SHOP_MODULE_blStripeSavedCards'                    => 'Gespeicherte Karten für angemeldete Kunden',
+    'HELP_SHOP_MODULE_blStripeSavedCards'               => 'Ist diese Option aktiviert, kann ein angemeldeter Kunde im Stripe Checkout eine Karte speichern, beim nächsten Einkauf damit bezahlen und sie dort wieder entfernen. Die Karte speichert Stripe, nie der Shop, und nur wenn der Kunde „speichern“ ankreuzt. Gastbestellungen speichern nie eine Karte.',
 
     // Erfassungsmodus-Einstellungen
     'SHOP_MODULE_sStripeCaptureMode'                    => 'Erfassungsmodus',

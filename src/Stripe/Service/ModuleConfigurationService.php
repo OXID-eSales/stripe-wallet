@@ -155,6 +155,14 @@ class ModuleConfigurationService extends AbstractModuleConfigurationService impl
     }
 
     /**
+     * stripe-saved-cards (STRP-188): independent of the e-mail setting; read per shop like every module setting.
+     */
+    public function areSavedCardsEnabled(): bool
+    {
+        return (bool) $this->get('blStripeSavedCards');
+    }
+
+    /**
      * Get the webhook URL for Stripe configuration.
      *
      * Delegates to StripeUrlBuilder (Sprint 114.11b S2 extraction).

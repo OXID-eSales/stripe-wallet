@@ -20,8 +20,8 @@
 - Merchant switches saved cards OFF later → cards stay on the Stripe Customer but are no longer offered; documented in the merchant docs (removal in the Stripe Dashboard if wanted).
 
 ## Acceptance Criteria
-- [ ] **AC-01:** Given saved cards ON and a logged-in user, When the Checkout Session is built, Then `saved_payment_method_options.payment_method_remove = 'enabled'`.
-- [ ] **AC-02:** Given saved cards OFF and e-mail prefill ON, When the Checkout Session is built, Then `saved_payment_method_options` is absent (neither save nor remove).
+- [x] **AC-01:** Given saved cards ON and a logged-in user, When the Checkout Session is built, Then `saved_payment_method_options.payment_method_remove = 'enabled'`.
+- [x] **AC-02:** Given saved cards OFF and e-mail prefill ON, When the Checkout Session is built, Then `saved_payment_method_options` is absent (neither save nor remove).
 - [ ] **AC-03:** Given a saved card on the live shop, When the shopper removes it in Stripe Checkout and starts a new checkout, Then the card is no longer listed.
 
 ## Files to implement

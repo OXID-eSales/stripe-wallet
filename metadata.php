@@ -81,6 +81,8 @@ $aModule = [
         // Distinct from sStripeLiveToken (connected-account access_token from OAuth).
         ['group' => 'STRIPE_LIVE_CONFIG',       'name' => 'sStripeLiveKey',                     'type' => 'str',        'value' => '',          'position' => 32],
         ['group' => 'STRIPE_GENERAL',           'name' => 'blStripeProvideCustomerEmailAddress','type' => 'bool',       'value' => '0',         'position' => 37],
+        // stripe-saved-cards (STRP-188): logged-in customers may save cards in Stripe Checkout; independent of the e-mail setting.
+        ['group' => 'STRIPE_GENERAL',           'name' => 'blStripeSavedCards',                 'type' => 'bool',       'value' => '0',         'position' => 38],
         ['group' => 'STRIPE_GENERAL',           'name' => 'sStripeCaptureMode',                 'type' => 'select',     'value' => 'automatic', 'position' => 39, 'constraints' => 'automatic|manual'],
         ['group' => 'STRIPE_WEBHOOKS',          'name' => 'sStripeWebhookEndpoint',             'type' => 'str',        'value' => '',          'position' => 130],
         // VR-26 S1: not read and not shown any more; kept only so a value set before this release survives until

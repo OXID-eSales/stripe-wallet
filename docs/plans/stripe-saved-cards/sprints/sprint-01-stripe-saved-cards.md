@@ -150,6 +150,21 @@ Depends:   TASK-T03
 Estimate:  human=3h | ai=40m
 Done when: `SHOP_URL=https://pay1.oxid.dev ./node_modules/.bin/playwright test tests/checkout/stripe-saved-cards.spec.ts` GREEN on the live shop (test mode, saved cards ON via datagen): a registered user saves 4242… → second checkout lists last4 4242 and finishes the order → card removed → third checkout no longer lists it; a guest checkout shows no save checkbox (UC-02 AC-05, UC-03 AC-04, UC-04 AC-03).
 
+## Execution notes (2026-12-15)
+
+- Done locally on `feat/STRP-188-saved-cards`: TASK-T01, TASK-002..TASK-009, TASK-T02, TASK-T03. Unit suite
+  1691/1691 (+28), PHPStan clean, phpcs clean on the changed lines, DI container compiles with `StripeCustomerScope`.
+- Tested against payment-base `feat/payment-customer-scope` linked into `vendor/oxid-esales/payment-base` (gitignored;
+  the rc3 copy is parked as `vendor/oxid-esales/payment-base.rc3-local-bak`).
+- TASK-001 (pin bump) BLOCKED: needs the payment-base tag (operator decision).
+- TASK-T04 (E2E on pay1) BLOCKED: needs both branches deployed to pay1 (operator decision); the local shop's web port is
+  held by another project's proxy.
+- UC-02 guest rule refined: with e-mail prefill ON a guest keeps the customer for the prefill (as before the update) but
+  never gets saved cards.
+- PLAN GAP: the OPC / headless path (`StripePaymentHandler::createCheckoutSession`) never passes a Stripe customer, so
+  saved cards (and the e-mail prefill) reach only the classic checkout (`StripeCheckoutSessionHandler`). Needs a plan
+  amendment: one customer rule shared by both paths.
+
 ## Sprint estimate summary
 
 | Bucket          | Human  | AI    |

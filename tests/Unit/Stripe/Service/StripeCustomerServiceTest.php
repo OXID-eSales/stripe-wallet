@@ -11,11 +11,14 @@ namespace OxidEsales\Payments\Stripe\Tests\Unit\Stripe\Service;
 
 use OxidEsales\PaymentBase\Adapter\Exception\PaymentAdapterException;
 use OxidEsales\PaymentBase\Contract\PaymentCustomer;
+use OxidEsales\PaymentBase\Repository\PaymentCustomerAlreadyExistsException;
 use OxidEsales\PaymentBase\Repository\PaymentCustomerRepositoryInterface;
 use OxidEsales\Payments\Stripe\Adapter\Dto\StripeCustomerDto;
 use OxidEsales\Payments\Stripe\Adapter\StripeAdapterInterface;
 use OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface;
 use OxidEsales\Payments\Stripe\Service\StripeCustomerService;
+use OxidEsales\Payments\Stripe\Service\StripeCustomerScopeInterface;
+use OxidEsales\Payments\Stripe\Service\StripeCustomerScopeUnknownException;
 use OxidEsales\Payments\Stripe\Service\StripeCustomerServiceInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -33,6 +36,7 @@ class StripeCustomerServiceTest extends TestCase
     private StripeAdapterFactoryInterface&MockObject $adapterFactory;
     private StripeAdapterInterface&MockObject $adapter;
     private StripeCustomerService $service;
+    private StripeCustomerScopeInterface&MockObject $scope;
 
     protected function setUp(): void
     {
@@ -44,13 +48,10 @@ class StripeCustomerServiceTest extends TestCase
             ->method('getStripeAdapter')
             ->willReturn($this->adapter);
 
-        $this->service = new StripeCustomerService(
-            $this->customerRepo,
-            $this->adapterFactory,
-            new \OxidEsales\Payments\Stripe\Service\CustomerDataSanitizer(),
-            new \OxidEsales\PaymentBase\Logging\ThrowableSummary([]),
-            new \Psr\Log\NullLogger()
-        );
+        $this->scope = $this->createMock(StripeCustomerScopeInterface::class);
+        $this->scope->method('current')->willReturn('acct_A:test');
+
+        $this->service = $this->serviceIn($this->scope);
     }
 
     public function testImplementsInterface(): void
@@ -260,6 +261,124 @@ class StripeCustomerServiceTest extends TestCase
         $this->expectException(\RuntimeException::class);
 
         $this->service->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B');
+    }
+
+    // --- stripe-saved-cards (STRP-188) UC-05: the mapping is kept per Stripe scope ---
+
+    public function testTheMappingIsLookedUpForStripeInTheActiveScope(): void
+    {
+        $this->customerRepo->expects($this->once())->method('findByUserId')
+            ->with('user_abc', 'stripe', 'acct_A:test')
+            ->willReturn($this->scopedCustomer('cus_test_scope', 'acct_A:test'));
+        $this->adapter->method('retrieveStripeCustomer')->willReturn($this->createStripeCustomerObject('cus_test_scope'));
+        $this->adapter->expects($this->never())->method('createStripeCustomer');
+
+        $this->assertSame('cus_test_scope', $this->service->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B'));
+    }
+
+    public function testAnotherScopeGetsItsOwnRowAndLeavesTheFirstOneAlone(): void
+    {
+        $this->customerRepo->method('findByUserId')->willReturn(null);
+        $this->customerRepo->method('findPreScoping')->willReturn(null);
+        $this->adapter->method('createStripeCustomer')->willReturn($this->createStripeCustomerObject('cus_live_new'));
+        $this->customerRepo->expects($this->once())->method('save')->with($this->callback(
+            fn (PaymentCustomer $c): bool => $c->getProvider() === 'stripe'
+                && $c->getScope() === 'acct_A:live'
+                && $c->getPaymentCustomerId() === 'cus_live_new'
+                && $c->getId() !== 'existing_id'
+        ));
+
+        $result = $this->serviceIn($this->scopeOf('acct_A:live'))->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B');
+
+        $this->assertSame('cus_live_new', $result);
+    }
+
+    public function testACustomerWrittenBeforeScopingIsAdoptedWhenStripeKnowsItHere(): void
+    {
+        $preScoping = $this->createExistingCustomer('cus_before');
+        $this->customerRepo->method('findByUserId')->willReturn(null);
+        $this->customerRepo->method('findPreScoping')->with('user_abc')->willReturn($preScoping);
+        $this->adapter->method('retrieveStripeCustomer')->with('cus_before')->willReturn($this->createStripeCustomerObject('cus_before'));
+        $this->adapter->expects($this->never())->method('createStripeCustomer');
+        $this->customerRepo->expects($this->once())->method('save')->with($this->callback(
+            fn (PaymentCustomer $c): bool => $c->getId() === 'existing_id' && $c->getProvider() === 'stripe' && $c->getScope() === 'acct_A:test'
+        ));
+
+        $this->assertSame('cus_before', $this->service->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B'));
+    }
+
+    public function testACustomerWrittenBeforeScopingButUnknownHereIsLeftForItsOwnScope(): void
+    {
+        $preScoping = $this->createExistingCustomer('cus_other_mode');
+        $this->customerRepo->method('findByUserId')->willReturn(null);
+        $this->customerRepo->method('findPreScoping')->willReturn($preScoping);
+        $this->adapter->method('retrieveStripeCustomer')->willThrowException(
+            new PaymentAdapterException(providerName: 'stripe', errorCode: 'resource_missing', message: 'No such customer')
+        );
+        $this->adapter->method('createStripeCustomer')->willReturn($this->createStripeCustomerObject('cus_fresh'));
+        $this->customerRepo->expects($this->once())->method('save')->with($this->callback(
+            fn (PaymentCustomer $c): bool => $c->getId() !== 'existing_id' && $c->getScope() === 'acct_A:test'
+        ));
+
+        $this->assertSame('cus_fresh', $this->service->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B'));
+        $this->assertTrue($preScoping->isPreScoping());
+        $this->assertSame('cus_other_mode', $preScoping->getPaymentCustomerId());
+    }
+
+    public function testWithoutAKnownAccountNoCustomerIsCreatedOrStored(): void
+    {
+        $unknown = $this->createMock(StripeCustomerScopeInterface::class);
+        $unknown->method('current')->willThrowException(new StripeCustomerScopeUnknownException('no account'));
+        $this->adapter->expects($this->never())->method('createStripeCustomer');
+        $this->customerRepo->expects($this->never())->method('save');
+
+        $this->expectException(StripeCustomerScopeUnknownException::class);
+
+        $this->serviceIn($unknown)->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B');
+    }
+
+    public function testAParallelCheckoutThatStoredItsCustomerFirstWins(): void
+    {
+        $this->customerRepo->method('findByUserId')->willReturnOnConsecutiveCalls(
+            null,
+            $this->scopedCustomer('cus_winner', 'acct_A:test')
+        );
+        $this->customerRepo->method('findPreScoping')->willReturn(null);
+        $this->adapter->method('createStripeCustomer')->willReturn($this->createStripeCustomerObject('cus_loser'));
+        $this->customerRepo->method('save')->willThrowException(
+            new PaymentCustomerAlreadyExistsException('user_abc', 'stripe', 'acct_A:test')
+        );
+
+        $this->assertSame('cus_winner', $this->service->resolveStripeCustomerId('user_abc', 'a@b.c', 'A B'));
+    }
+
+    private function serviceIn(StripeCustomerScopeInterface $scope): StripeCustomerService
+    {
+        return new StripeCustomerService(
+            $this->customerRepo,
+            $this->adapterFactory,
+            new \OxidEsales\Payments\Stripe\Service\CustomerDataSanitizer(),
+            new \OxidEsales\PaymentBase\Logging\ThrowableSummary([]),
+            new \Psr\Log\NullLogger(),
+            $scope
+        );
+    }
+
+    private function scopeOf(string $value): StripeCustomerScopeInterface
+    {
+        $scope = $this->createMock(StripeCustomerScopeInterface::class);
+        $scope->method('current')->willReturn($value);
+
+        return $scope;
+    }
+
+    private function scopedCustomer(string $paymentCustomerId, string $scope): PaymentCustomer
+    {
+        $now = new \DateTimeImmutable();
+        $customer = new PaymentCustomer('scoped_id', 'user_abc', $now, $now, 'stripe', $scope);
+        $customer->setPaymentCustomerId($paymentCustomerId);
+
+        return $customer;
     }
 
     private function createExistingCustomer(?string $paymentCustomerId): PaymentCustomer

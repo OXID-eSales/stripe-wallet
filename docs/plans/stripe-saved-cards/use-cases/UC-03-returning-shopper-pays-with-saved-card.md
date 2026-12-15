@@ -22,9 +22,9 @@
 - Apple Pay / Google Pay are never listed as saved methods (Stripe Checkout behaviour) — no action needed.
 
 ## Acceptance Criteria
-- [ ] **AC-01:** Given a user with a stored `cus_` for scope S and saved cards ON, When the Checkout Session is built in scope S, Then `customer` equals that stored `cus_` and no new Stripe Customer is created.
-- [ ] **AC-02:** Given saved cards ON, When the Checkout Session is built, Then `saved_payment_method_options` does NOT contain `allow_redisplay_filters` (Stripe default: `always` only).
-- [ ] **AC-03:** Given user A saved a card, When user B (logged in) checks out in the same shop, Then B's session carries B's own `cus_` (or none), never A's.
+- [x] **AC-01:** Given a user with a stored `cus_` for scope S and saved cards ON, When the Checkout Session is built in scope S, Then `customer` equals that stored `cus_` and no new Stripe Customer is created.
+- [x] **AC-02:** Given saved cards ON, When the Checkout Session is built, Then `saved_payment_method_options` does NOT contain `allow_redisplay_filters` (Stripe default: `always` only).
+- [x] **AC-03:** Given user A saved a card, When user B (logged in) checks out in the same shop, Then B's session carries B's own `cus_` (or none), never A's.
 - [ ] **AC-04:** Given a card saved in UC-02, When the same shopper starts a second checkout on the live shop, Then Stripe Checkout lists that card (last4 visible) and the payment with it finishes the order.
 
 ## Files to implement

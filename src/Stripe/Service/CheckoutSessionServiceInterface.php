@@ -40,6 +40,7 @@ interface CheckoutSessionServiceInterface
      */
     /**
      * @param string|null $stripeCustomerId Stripe Customer ID for email prefill and saved cards - Sprint 45
+     * @param bool $savedCards the customer may save and remove cards (stripe-saved-cards; needs a customer)
      */
     public function createSession(
         string $contractId,
@@ -51,7 +52,8 @@ interface CheckoutSessionServiceInterface
         ?string $orderId = null,
         ?string $orderNumber = null,
         ?string $stripeCustomerId = null,
-        bool $embedded = false
+        bool $embedded = false,
+        bool $savedCards = false
     ): CheckoutSessionResult;
 
     /**

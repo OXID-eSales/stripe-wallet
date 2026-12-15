@@ -558,6 +558,15 @@ services:
       $adapterFactory: '@OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface'
       $sanitizer: '@OxidEsales\Payments\Stripe\Service\CustomerDataSanitizer'
       $logger: '@oxid_esales.monolog.logger'
+      # stripe-saved-cards (STRP-188): the mapping is stored per (user, 'stripe', <account>:<mode>).
+      $scope: '@OxidEsales\Payments\Stripe\Service\StripeCustomerScopeInterface'
+    public: false
+
+  OxidEsales\Payments\Stripe\Service\StripeCustomerScopeInterface:
+    class: OxidEsales\Payments\Stripe\Service\StripeCustomerScope
+    arguments:
+      $account: '@OxidEsales\Payments\Stripe\Service\ShopStripeAccountInterface'
+      $config: '@OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface'
     public: false
 
   # ==========================================

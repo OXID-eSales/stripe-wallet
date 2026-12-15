@@ -28,6 +28,7 @@ interface StripeCustomerServiceInterface
      * @param string $email User email address
      * @param string $name User full name
      * @return string Stripe Customer ID (cus_xxx)
+     * @throws StripeCustomerScopeUnknownException when the shop's Stripe account is not known (stripe-saved-cards)
      */
     public function resolveStripeCustomerId(string $userId, string $email, string $name): string;
 }

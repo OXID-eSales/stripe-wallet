@@ -28,12 +28,12 @@ No bulk job and no Stripe call at update time; existing `cus_` ids are adopted o
 - Two parallel checkouts of one user in one scope → `PaymentCustomerAlreadyExistsException` on the second insert; the service re-reads and returns the winner's `cus_`.
 
 ## Acceptance Criteria
-- [ ] **AC-01:** Given user U has a row for (`stripe`, `acct_A:test`), When the active scope is `acct_A:test`, Then that `cus_` is returned and no Customer is created; When the scope is `acct_A:live`, Then a new row for `acct_A:live` is inserted and the `acct_A:test` row is unchanged.
-- [ ] **AC-02:** Given the shop is switched from test to live and back, When the same user checks out in each mode, Then each mode reuses its own `cus_` and no Stripe Customer is created on the way back to test.
-- [ ] **AC-03:** Given subshop 1 on `acct_A` and subshop 2 on `acct_B` sharing a mall user, When the user checks out in both, Then two rows exist (`acct_A:<mode>`, `acct_B:<mode>`) and neither `cus_` is ever sent to the other account.
-- [ ] **AC-04:** Given a pre-scoping row whose `cus_` exists in the current scope, When the user checks out, Then the row is assigned (`stripe`, scope) and its `cus_` reused (no new Customer); Given the `cus_` is `resource_missing` in the current scope, Then the pre-scoping row is left as is and a new scoped row is created.
-- [ ] **AC-05:** Given `ShopStripeAccountInterface::id()` is empty, When a logged-in user checks out with saved cards ON, Then no Stripe Customer is created, no row is written, the checkout proceeds without `customer`, and a warning names the missing account id.
-- [ ] **AC-06:** Given the repository raises `PaymentCustomerAlreadyExistsException` on insert, When the service resolves the customer, Then it returns the `cus_` of the row that won and does not keep the Customer it just created in any mapping.
+- [x] **AC-01:** Given user U has a row for (`stripe`, `acct_A:test`), When the active scope is `acct_A:test`, Then that `cus_` is returned and no Customer is created; When the scope is `acct_A:live`, Then a new row for `acct_A:live` is inserted and the `acct_A:test` row is unchanged.
+- [x] **AC-02:** Given the shop is switched from test to live and back, When the same user checks out in each mode, Then each mode reuses its own `cus_` and no Stripe Customer is created on the way back to test.
+- [x] **AC-03:** Given subshop 1 on `acct_A` and subshop 2 on `acct_B` sharing a mall user, When the user checks out in both, Then two rows exist (`acct_A:<mode>`, `acct_B:<mode>`) and neither `cus_` is ever sent to the other account.
+- [x] **AC-04:** Given a pre-scoping row whose `cus_` exists in the current scope, When the user checks out, Then the row is assigned (`stripe`, scope) and its `cus_` reused (no new Customer); Given the `cus_` is `resource_missing` in the current scope, Then the pre-scoping row is left as is and a new scoped row is created.
+- [x] **AC-05:** Given `ShopStripeAccountInterface::id()` is empty, When a logged-in user checks out with saved cards ON, Then no Stripe Customer is created, no row is written, the checkout proceeds without `customer`, and a warning names the missing account id.
+- [x] **AC-06:** Given the repository raises `PaymentCustomerAlreadyExistsException` on insert, When the service resolves the customer, Then it returns the `cus_` of the row that won and does not keep the Customer it just created in any mapping.
 
 ## Files to implement
 - `src/Stripe/Service/StripeCustomerScopeInterface.php`, `src/Stripe/Service/StripeCustomerScope.php` (new)

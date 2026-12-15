@@ -12,6 +12,7 @@ Documentation for merchants, shop administrators, and integration developers.
 | [02-headless-storefronts.md](./02-headless-storefronts.md) | Using Stripe from an app or a separate storefront over GraphQL: setup checklist (including the GraphQL schema cache clear), troubleshooting |
 | [02-security-headers.md](./02-security-headers.md) | Security headers for the shop's checkout pages |
 | [03-migrating-from-the-legacy-stripe-module.md](./03-migrating-from-the-legacy-stripe-module.md) | Switching from the old Stripe module (`oxid-esales/stripe-module`): keep managing its orders in the Payment tab, step by step, skip reasons, multishop, known limitation |
+| [04-saved-cards.md](./04-saved-cards.md) | Saved cards for logged-in customers: switching it on, what Stripe Checkout shows, guests, test/live and subshops, what the update changes |
 
 **Topics covered:**
 - System requirements
@@ -32,6 +33,7 @@ Documentation for merchants, shop administrators, and integration developers.
 - **Setup webhooks**: See [Stripe Dashboard Setup](./01-installation-configuration.md#stripe-dashboard-setup)
 - **Use an app or a separate storefront**: See [Headless Storefronts](./02-headless-storefronts.md#setup-checklist)
 - **Coming from the old Stripe module**: See [Moving from the old Stripe module](./03-migrating-from-the-legacy-stripe-module.md#step-by-step)
+- **Let customers save cards**: See [Saved cards](./04-saved-cards.md#switching-it-on)
 
 ## Related Documentation
 

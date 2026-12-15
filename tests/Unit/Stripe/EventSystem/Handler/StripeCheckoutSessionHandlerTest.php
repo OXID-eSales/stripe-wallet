@@ -579,6 +579,118 @@ class StripeCheckoutSessionHandlerTest extends TestCase
         $this->assertNull($capturedCustomerId);
     }
 
+    // =========================================================================
+    // stripe-saved-cards (STRP-188) UC-02: saved cards for registered customers only
+    // =========================================================================
+
+    public function testARegisteredCustomerGetsSavedCardsWithoutTheEmailSetting(): void
+    {
+        $this->config = $this->savedCardsConfig(savedCards: true, emailPrefill: false);
+        $this->customerService->expects($this->once())->method('resolveStripeCustomerId')
+            ->with('user_reg', 'reg@example.com', 'Reg User')->willReturn('cus_reg');
+
+        [$customerId, $savedCards] = $this->sessionArgumentsFor($this->userContext('user_reg', 'reg@example.com', 'hash'));
+
+        $this->assertSame('cus_reg', $customerId);
+        $this->assertTrue($savedCards);
+    }
+
+    public function testAGuestNeverGetsACustomerForSavedCards(): void
+    {
+        $this->config = $this->savedCardsConfig(savedCards: true, emailPrefill: false);
+        $this->customerService->expects($this->never())->method('resolveStripeCustomerId');
+
+        [$customerId, $savedCards] = $this->sessionArgumentsFor($this->userContext('user_guest', 'guest@example.com', ''));
+
+        $this->assertNull($customerId);
+        $this->assertFalse($savedCards);
+    }
+
+    public function testAGuestWithTheEmailSettingKeepsTheEmailPrefillButNoSavedCards(): void
+    {
+        $this->config = $this->savedCardsConfig(savedCards: true, emailPrefill: true);
+        $this->customerService->method('resolveStripeCustomerId')->willReturn('cus_guest');
+
+        [$customerId, $savedCards] = $this->sessionArgumentsFor($this->userContext('user_guest', 'guest@example.com', ''));
+
+        $this->assertSame('cus_guest', $customerId);
+        $this->assertFalse($savedCards);
+    }
+
+    public function testTheEmailSettingAloneOffersNoSavedCards(): void
+    {
+        $this->config = $this->savedCardsConfig(savedCards: false, emailPrefill: true);
+        $this->customerService->method('resolveStripeCustomerId')->willReturn('cus_reg');
+
+        [$customerId, $savedCards] = $this->sessionArgumentsFor($this->userContext('user_reg', 'reg@example.com', 'hash'));
+
+        $this->assertSame('cus_reg', $customerId);
+        $this->assertFalse($savedCards);
+    }
+
+    public function testAFailureToResolveTheCustomerOffersNoSavedCards(): void
+    {
+        $this->config = $this->savedCardsConfig(savedCards: true, emailPrefill: false);
+        $this->customerService->method('resolveStripeCustomerId')->willThrowException(new \RuntimeException('Stripe 500'));
+
+        [$customerId, $savedCards] = $this->sessionArgumentsFor($this->userContext('user_reg', 'reg@example.com', 'hash'));
+
+        $this->assertNull($customerId);
+        $this->assertFalse($savedCards);
+    }
+
+    private function savedCardsConfig(bool $savedCards, bool $emailPrefill): ModuleConfigurationServiceInterface&MockObject
+    {
+        $config = $this->createMock(ModuleConfigurationServiceInterface::class);
+        $config->method('areSavedCardsEnabled')->willReturn($savedCards);
+        $config->method('shouldProvideCustomerEmail')->willReturn($emailPrefill);
+
+        return $config;
+    }
+
+    private function userContext(string $userId, string $email, string $passwordHash): \OxidEsales\PaymentBase\EventSystem\Event\EventContext
+    {
+        $context = $this->createContextWithContract($this->createContractMock('contract_' . $userId));
+        $context->set('userId', $userId);
+        $context->set('user', new class ($email, $passwordHash) {
+            public function __construct(private readonly string $email, private readonly string $passwordHash)
+            {
+            }
+
+            public function getFieldData(string $field): ?string
+            {
+                return match ($field) {
+                    'oxusername' => $this->email,
+                    'oxfname' => 'Reg',
+                    'oxlname' => 'User',
+                    'oxpassword' => $this->passwordHash,
+                    default => null,
+                };
+            }
+        });
+
+        return $context;
+    }
+
+    /**
+     * @return array{0: ?string, 1: bool} the customer id and the saved-cards flag the session was asked for
+     */
+    private function sessionArgumentsFor(\OxidEsales\PaymentBase\EventSystem\Event\EventContext $context): array
+    {
+        $captured = [null, false];
+        $this->checkoutSessionService->expects($this->once())->method('createSession')
+            ->willReturnCallback(function () use (&$captured) {
+                $args = func_get_args();
+                $captured = [$args[8] ?? null, $args[10] ?? false];
+
+                return CheckoutSessionResult::success('cs_test', 'https://checkout.stripe.com/pay/cs_test');
+            });
+
+        $this->createHandler()->handle(new StripeCheckoutSessionRequestEvent($context));
+
+        return $captured;
+    }
+
     // --- Helper methods ---
 
     private function createContractMock(string $contractId, ?BasketSnapshot $snapshot = null): PaymentContractInterface&MockObject

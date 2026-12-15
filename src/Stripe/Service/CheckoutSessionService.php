@@ -61,7 +61,8 @@ class CheckoutSessionService implements CheckoutSessionServiceInterface
         ?string $orderId = null,
         ?string $orderNumber = null,
         ?string $stripeCustomerId = null,
-        bool $embedded = false
+        bool $embedded = false,
+        bool $savedCards = false
     ): CheckoutSessionResult {
         $attempt = $this->attemptOf($contractId);
 
@@ -123,12 +124,16 @@ class CheckoutSessionService implements CheckoutSessionServiceInterface
                 $params['cancel_url'] = $cancelUrl;
             }
 
-            // Sprint 45: Add customer for email prefill and saved cards
+            // Sprint 45: the customer prefills the e-mail. stripe-saved-cards (STRP-188): with saved cards the
+            // customer can save and remove cards; Checkout shows only cards Stripe may redisplay (default: `always`).
             if ($stripeCustomerId !== null) {
                 $params['customer'] = $stripeCustomerId;
-                $params['saved_payment_method_options'] = [
-                    'payment_method_save' => 'enabled',
-                ];
+                if ($savedCards) {
+                    $params['saved_payment_method_options'] = [
+                        'payment_method_save' => 'enabled',
+                        'payment_method_remove' => 'enabled',
+                    ];
+                }
             }
 
             $session = $this->adapterFactory->getStripeAdapter()->createCheckoutSession($params);

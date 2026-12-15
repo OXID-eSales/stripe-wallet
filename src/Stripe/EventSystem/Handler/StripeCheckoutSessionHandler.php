@@ -79,7 +79,8 @@ class StripeCheckoutSessionHandler implements HandlerInterface
 
         // Build checkout parameters and resolve customer
         $params = $this->buildCheckoutParams($context, $contract);
-        $stripeCustomerId = $this->resolveCustomerId($context);
+        $customer = $this->resolveCustomer($context);
+        $stripeCustomerId = $customer['customerId'];
 
         $this->logEvent('StripeCheckoutSessionHandler: Creating checkout session', [
             'contractId' => $params['contractId'],
@@ -87,6 +88,7 @@ class StripeCheckoutSessionHandler implements HandlerInterface
             'orderId' => $params['orderId'],
             'orderNumber' => $params['orderNumber'],
             'stripeCustomerId' => $stripeCustomerId,
+            'savedCards' => $customer['savedCards'],
         ]);
 
         $embedded = $this->iframeSettings->isEnabled();
@@ -101,7 +103,8 @@ class StripeCheckoutSessionHandler implements HandlerInterface
             $params['orderId'],
             $params['orderNumber'],
             $stripeCustomerId,
-            $embedded
+            $embedded,
+            $customer['savedCards']
         );
 
         if (!$result->isSuccessful()) {
@@ -173,23 +176,35 @@ class StripeCheckoutSessionHandler implements HandlerInterface
     }
 
     /**
-     * Resolve Stripe Customer ID from context user, if feature is enabled.
+     * The Stripe Customer of the context user and whether the session offers saved cards.
      *
-     * Email prefill and saved cards.
+     * stripe-saved-cards (STRP-188): saved cards are for registered customers only - a guest account cannot come back
+     * to its cards. E-mail prefill keeps creating a customer for any user, as it always did. The user is the one of the
+     * server-side event context; nothing in the request can name a user or a customer. A failure to resolve the
+     * customer never stops the checkout: it continues without a customer and without saved cards.
+     *
+     * @return array{customerId: ?string, savedCards: bool}
      */
-    private function resolveCustomerId(EventContext $context): ?string
+    private function resolveCustomer(EventContext $context): array
     {
-        if (!$this->config->shouldProvideCustomerEmail()) {
-            return null;
+        $none = ['customerId' => null, 'savedCards' => false];
+        $savedCards = $this->config->areSavedCardsEnabled();
+        $emailPrefill = $this->config->shouldProvideCustomerEmail();
+        if (!$savedCards && !$emailPrefill) {
+            return $none;
         }
 
         $customerData = $this->extractCustomerData($context);
         if ($customerData === null) {
-            return null;
+            return $none;
+        }
+        $offerSavedCards = $savedCards && $customerData['registered'];
+        if (!$offerSavedCards && !$emailPrefill) {
+            return $none;
         }
 
         try {
-            return $this->customerService->resolveStripeCustomerId(
+            $customerId = $this->customerService->resolveStripeCustomerId(
                 $customerData['userId'],
                 $customerData['email'],
                 $customerData['name']
@@ -199,14 +214,16 @@ class StripeCheckoutSessionHandler implements HandlerInterface
                 'userId' => $customerData['userId'],
                 'throwable' => $this->throwableSummary->fromThrowable($e),
             ]);
-            return null;
+            return $none;
         }
+
+        return ['customerId' => $customerId, 'savedCards' => $offerSavedCards];
     }
 
     /**
      * Extract customer data (userId, email, name) from event context.
      *
-     * @return array{userId: string, email: string, name: string}|null
+     * @return array{userId: string, email: string, name: string, registered: bool}|null
      */
     private function extractCustomerData(EventContext $context): ?array
     {
@@ -232,6 +249,8 @@ class StripeCheckoutSessionHandler implements HandlerInterface
             'userId' => $userId,
             'email' => $email,
             'name' => trim($firstName . ' ' . $lastName),
+            // An OXID guest account has no password.
+            'registered' => $this->getUserFieldString($user, 'oxpassword') !== '',
         ];
     }
 

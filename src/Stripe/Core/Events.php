@@ -20,6 +20,7 @@ use OxidEsales\EshopCommunity\Internal\Framework\Database\QueryBuilderFactoryInt
 use OxidEsales\EshopCommunity\Internal\Framework\Module\Facade\ModuleSettingServiceInterface;
 use OxidEsales\Payments\Stripe\GraphQL\Admin\Service\OxidModuleConfVars;
 use OxidEsales\Payments\Stripe\Service\LegacyWebhookSecretMigration;
+use OxidEsales\Payments\Stripe\Service\SavedCardsSettingMigration;
 use OxidEsales\Payments\Stripe\Service\StaticContent;
 use OxidEsales\EshopCommunity\Internal\Container\ContainerFactory;
 use Psr\Container\ContainerExceptionInterface;
@@ -54,6 +55,7 @@ class Events
     public static function onActivate(): void
     {
         self::migrateLegacyWebhookSecret();
+        self::carryOverSavedCardsSetting();
         self::ensureStripePaymentMethods();
         self::deleteRemovedPaymentMethods();
         self::regenerateViews();
@@ -116,6 +118,19 @@ class Events
         assert($settings instanceof ModuleSettingServiceInterface);
 
         (new LegacyWebhookSecretMigration($settings, new OxidModuleConfVars(), Registry::getLogger()))->migrate();
+    }
+
+    /**
+     * stripe-saved-cards (STRP-188): a shop that offered "save card" through the e-mail setting keeps offering it.
+     * Built by hand from core services, like the webhook secret migration above.
+     */
+    protected static function carryOverSavedCardsSetting(): void
+    {
+        $container = ContainerFactory::getInstance()->getContainer();
+        $settings = $container->get(ModuleSettingServiceInterface::class);
+        assert($settings instanceof ModuleSettingServiceInterface);
+
+        (new SavedCardsSettingMigration($settings, new OxidModuleConfVars(), Registry::getLogger()))->migrate();
     }
 
     /**
