@@ -45,6 +45,9 @@ Run the command once per mode (switch test/live) and once per subshop with its o
 - Re-running is always safe. Ctrl+C / SIGTERM finish the current candidate and print `--source=… --after=<user id>`;
   without `--after` the next run starts from the beginning and, after `--apply`, finds only what is still open (plus
   the `not_in_scope` / `deleted` ids, checked again).
+- The graceful stop needs `ext-pcntl` (the command says at start whether it is there). Without it Ctrl+C / SIGTERM
+  end the process at once - still safe: every write commits on its own, the lock dies with the connection and the
+  last report line may be missing; re-run to continue.
 - One run per scope at a time: MySQL `GET_LOCK` (released when the connection dies). A second run exits with code 2.
 
 ## Large data

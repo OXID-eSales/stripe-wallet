@@ -102,8 +102,8 @@ class MigrateLegacyCustomersCommand extends Command
             if (!$options->apply) {
                 $io->note('DRY RUN - Stripe is asked, nothing is written. Use --apply to write the mapping.');
             }
+            $this->listenForInterrupt($io);
             $progress = $this->startProgress($io, $options);
-            $this->listenForInterrupt();
 
             return $this->migrationService->migrate(
                 $options,
@@ -139,13 +139,17 @@ class MigrateLegacyCustomersCommand extends Command
     }
 
     /**
-     * Ctrl+C / SIGTERM finish the current candidate, then stop with a resumable report.
+     * Ctrl+C / SIGTERM finish the current candidate, then stop with a resumable report. Without ext-pcntl the signal
+     * kills the process - still safe: every write commits on its own and the lock dies with the connection.
      */
-    private function listenForInterrupt(): void
+    private function listenForInterrupt(SymfonyStyle $io): void
     {
         if (!function_exists('pcntl_signal') || !function_exists('pcntl_async_signals')) {
+            $io->text('Interrupt: ext-pcntl missing - Ctrl+C ends the run at once (safe; re-run to continue).');
+
             return;
         }
+        $io->text('Interrupt: Ctrl+C finishes the current candidate and prints a resume cursor.');
         pcntl_async_signals(true);
         $stop = function (): void {
             $this->stopRequested = true;
