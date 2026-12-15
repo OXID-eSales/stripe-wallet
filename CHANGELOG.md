@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [v3.5.0-rc8 - 2026-12-15]
 
 ### Added
 - **Saved cards for logged-in customers (STRP-188 phase 1, Bartosz Sosnowski).** New setting **Saved cards for
