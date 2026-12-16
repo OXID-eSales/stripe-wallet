@@ -9,13 +9,16 @@
 # Run from the docker-eshop-sdk root (the directory with docker-compose.yml), with the Stripe module
 # checked out at source/test-module (/var/www/test-module in the php container).
 # Usage: graphql-install.sh <oe-console path in the container, e.g. bin/oe-console>
+# GRAPHQL_PINS (optional): extra "package:constraint" requirements, space-separated, for a line whose GraphQL
+# packages do not resolve to a working set on their own (see the workflow that sets it).
 
 set -eu
 
 console="${1:?usage: graphql-install.sh <oe-console path>}"
 scripts="$(cd "$(dirname "$0")" && pwd)"
 
-docker compose exec -T -e COMPOSER_AUTH php composer require oxid-esales/graphql-storefront \
+# shellcheck disable=SC2086 # GRAPHQL_PINS is a list of words on purpose
+docker compose exec -T -e COMPOSER_AUTH php composer require oxid-esales/graphql-storefront ${GRAPHQL_PINS:-} \
     --no-interaction --no-update
 RETRY_BETWEEN='docker compose exec -T php php /var/www/test-module/.github/scripts/composer-dist-cache-from-codeload.php /var/www/composer.lock' \
     "$scripts/retry.sh" docker compose exec -T -e COMPOSER_AUTH php composer update --no-interaction
