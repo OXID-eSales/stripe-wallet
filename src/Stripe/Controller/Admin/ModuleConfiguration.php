@@ -52,9 +52,10 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     /**
      * Stripe Connect onboarding middleware URL for test mode.
      * Kept here rather than in StripeDefinitions to isolate admin-UI routing
-     * from the core payment definitions.
+     * from the core payment definitions. The middleware hosts are dev-osm (test) and osm (live);
+     * stripe-middleware-test.oxid-esales.com answers 404.
      */
-    private const CONNECT_MIDDLEWARE_TEST_URL = 'https://stripe-middleware-test.oxid-esales.com/stripe-connect';
+    private const CONNECT_MIDDLEWARE_TEST_URL = 'https://dev-osm.oxid-esales.com/stripe-connect';
 
     /**
      * Stripe Connect onboarding middleware URL for live mode.

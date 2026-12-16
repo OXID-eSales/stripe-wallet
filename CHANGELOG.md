@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the event is claimed. Needs payment-base with `AbstractWebhookProcessor::refusalBeforeClaim()`; with an older
   payment-base the check runs after the claim, as before. Every subshop needs its own webhook endpoint ("Create
   webhooks" in each shop) - an event of a shop without one is no longer handled by another shop.
+- **"Connect with Stripe" works again in test mode.** The test-mode button pointed at
+  `stripe-middleware-test.oxid-esales.com`, which answers 404; it now uses the test middleware
+  `dev-osm.oxid-esales.com` (live mode already used `osm.oxid-esales.com`).
 
 ## [v3.5.0-rc8 - 2026-12-15]
 
