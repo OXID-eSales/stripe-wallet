@@ -19,12 +19,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **"Connect with Stripe" works again in test mode.** The test-mode button pointed at
   `stripe-middleware-test.oxid-esales.com`, which answers 404; it now uses the test middleware
   `dev-osm.oxid-esales.com` (live mode already used `osm.oxid-esales.com`).
-- **EE multishop: "Connect with Stripe" returns to the subshop's own domain (STRP-187).** A subshop with its own
-  domain (`sMallSSLShopURL`) gets the onboarding back on that domain, a shop without one on the main shop's URL; `&shp`
-  names the shop either way. The EE admin session lives on the main shop's URL only, so a way back to another domain
-  carries the admin session id (`force_admin_sid`) - without it that domain answers with the admin login page and
-  nothing is stored. The session id is added only when the way back leaves the admin's origin; it passes the Connect
-  middleware and Stripe in the redirect URL.
+- **EE multishop: "Connect with Stripe" returns to the subshop's own domain (STRP-187).** A shop without its own
+  domain gets the onboarding back on the main shop's URL, a subshop with its own domain (`sMallSSLShopURL`) on that
+  domain; `&shp` names the shop either way. The admin action that stores the credentials needs the admin session,
+  which lives on the main shop's URL only, and refuses a request without any cookie - which is what a browser that
+  has never been on the subshop's domain sends. The own-domain way back therefore goes to the new frontend relay
+  `cl=StripeConnectRelay`, which sets a cookie on that domain and posts the fields on to that domain's admin action
+  with the admin session (`force_admin_sid`) and its remote-access token (`rtoken`). The session id passes the Connect
+  middleware and Stripe in the redirect URL. **After the update:** the new controller must reach every shop's module
+  configuration (reinstall/activate the module per shop).
 
 ## [v3.5.0-rc8 - 2026-12-15]
 

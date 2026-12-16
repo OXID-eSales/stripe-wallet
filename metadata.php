@@ -15,6 +15,7 @@ use OxidEsales\Eshop\Application\Model\Payment as CorePayment;
 use OxidEsales\Eshop\Core\ViewConfig;
 use OxidEsales\Payments\Stripe\Controller\Admin\ModuleConfiguration as StripeModuleConfiguration;
 use OxidEsales\Payments\Stripe\Controller\Admin\StripeConnect;
+use OxidEsales\Payments\Stripe\Controller\StripeConnectRelayController;
 use OxidEsales\Payments\Stripe\Controller\StripeOrderController as StripeOrderController;
 use OxidEsales\Payments\Stripe\Controller\PaymentController as StripePaymentController;
 use OxidEsales\Payments\Stripe\Controller\Webhook\WebhookController as StripeWebhookController;
@@ -59,6 +60,7 @@ $aModule = [
     'controllers' => [
         'StripeWebhookController' => StripeWebhookController::class,
         'StripeConnect' => StripeConnect::class,
+        StripeConnectRelayController::CONTROLLER => StripeConnectRelayController::class,
         'stripecheckoutfooter' => StripeCheckoutFooter::class,
     ],
     'events' => [

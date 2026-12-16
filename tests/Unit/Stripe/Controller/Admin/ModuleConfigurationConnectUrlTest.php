@@ -21,10 +21,11 @@ use PHPUnit\Framework\TestCase;
  * "Connect with Stripe" (STRP-187, EE multishop): a subshop with its own domain gets the onboarding back on that
  * domain, a shop without one on the main shop's URL; &shp names the shop either way.
  *
- * The way back (StripeConnect::stripeFinishOnBoarding) is an admin POST that needs the admin session, and the EE admin
- * lives on the main shop's URL only. A way back to another domain therefore carries the session (force_admin_sid):
- * without it the subshop's domain answers with the admin login page and stores nothing (measured 2026-12-16 on a
- * five-shop EE). The session id is added only when the way back leaves the admin's origin.
+ * The admin action that stores the credentials (StripeConnect::stripeFinishOnBoarding) needs the admin session, which
+ * lives on the main shop's URL only, and refuses a request without any cookie. A subshop's own domain therefore gets
+ * the way back through StripeConnectRelayController, with the admin session (force_admin_sid) and its remote-access
+ * token (rtoken); the relay sets a cookie there and posts on to that domain's admin. Measured 2026-12-16 on a
+ * five-shop EE: without the relay, a browser that never visited the subshop's domain lands on the login page.
  */
 #[CoversClass(ModuleConfiguration::class)]
 final class ModuleConfigurationConnectUrlTest extends TestCase
@@ -39,6 +40,7 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
         $session->method('getSessionChallengeToken')->willReturn('tok_test');
         $session->method('getForcedName')->willReturn('force_admin_sid');
         $session->method('getId')->willReturn('sid_admin_1');
+        $session->method('getRemoteAccessToken')->willReturn('rtok_1');
         Registry::set(Session::class, $session);
     }
 
@@ -72,19 +74,17 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
 
         self::assertStringNotContainsString('force_admin_sid', $redirect);
         self::assertStringNotContainsString('sid_admin_1', $redirect);
+        self::assertStringNotContainsString('rtoken', $redirect);
     }
 
-    public function testASubshopWithAnOwnDomainReturnsToThatDomainWithTheAdminSession(): void
+    public function testASubshopWithAnOwnDomainReturnsToThatDomainsRelayWithTheAdminSession(): void
     {
         $this->shop(3, self::OWN_DOMAIN);
 
         $redirect = $this->redirectOf((new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken'));
 
-        self::assertStringStartsWith(
-            self::OWN_DOMAIN . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding',
-            $redirect
-        );
-        self::assertStringContainsString('&force_admin_sid=sid_admin_1', $redirect);
+        self::assertStringStartsWith(self::OWN_DOMAIN . 'index.php?cl=StripeConnectRelay&stoken=tok_test', $redirect);
+        self::assertStringContainsString('&force_admin_sid=sid_admin_1&rtoken=rtok_1', $redirect);
         self::assertStringEndsWith('&shp=3', $redirect);
     }
 
@@ -99,6 +99,8 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
 
         $redirect = $this->redirectOf((new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken'));
 
+        // No session to carry: the plain admin way back, never a relay URL with an empty session.
+        self::assertStringStartsWith(self::MAIN . 'admin/index.php?cl=StripeConnect', $redirect);
         self::assertStringNotContainsString('force_', $redirect);
         self::assertStringEndsWith('&shp=3', $redirect);
     }
@@ -121,7 +123,7 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
 
         self::assertStringStartsWith('https://osm.oxid-esales.com/stripe-connect?shop_redirect_url=', $url);
         $redirect = $this->redirectOf($url);
-        self::assertStringStartsWith(self::OWN_DOMAIN . 'admin/index.php', $redirect);
+        self::assertStringStartsWith(self::OWN_DOMAIN . 'index.php?cl=StripeConnectRelay', $redirect);
         self::assertStringContainsString('&shop_param=live', $redirect);
         self::assertStringEndsWith('&shp=3', $redirect);
     }

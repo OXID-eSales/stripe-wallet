@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OxidEsales\Payments\Stripe\Controller\Admin;
 
+use OxidEsales\Payments\Stripe\Controller\StripeConnectRelayController;
 use OxidEsales\Payments\Stripe\Core\ShopParameter;
 use OxidEsales\PaymentBase\Logging\ThrowableSummaryInterface;
 use OxidEsales\Eshop\Core\Registry;
@@ -208,11 +209,7 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     public function stripeGetConnectUrl(string $sVarName): string
     {
         $sMode = $sVarName === 'sStripeTestToken' ? StripeDefinitions::MODE_TEST : StripeDefinitions::MODE_LIVE;
-        $redirectUrl = $this->connectReturnBaseUrl() . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding';
-        $redirectUrl .= '&stoken=' . Registry::getSession()->getSessionChallengeToken();
-        $redirectUrl .= $this->connectReturnSessionParameter();
-        $redirectUrl .= '&shop_param=' . $sMode;
-        $redirectUrl .= ShopParameter::always((int) Registry::getConfig()->getShopId());
+        $redirectUrl = $this->connectWayBack($sMode);
 
         if ($sMode === StripeDefinitions::MODE_TEST) {
             return self::CONNECT_MIDDLEWARE_TEST_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
@@ -221,34 +218,36 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     }
 
     /**
-     * The base URL the Connect onboarding returns to (STRP-187): the shop's own domain when the subshop has one
-     * (sMallSSLShopURL), else the main shop's URL. The shop itself is named by &shp either way.
+     * Where the Connect onboarding comes back to (STRP-187); &shp names the shop either way.
+     *
+     * A shop without an own domain: straight to the admin action on the main shop's URL, where the admin session lives.
+     * A subshop with an own domain (sMallSSLShopURL): to StripeConnectRelayController on that domain, which passes the
+     * credentials on to that domain's admin action. The way back then carries the admin session (force_admin_sid) and
+     * its remote-access token (rtoken, without which OXID's cookie check takes the session for a swapped client); the
+     * relay sets the cookie the admin's authorize() asks for on a domain the browser has never been on.
      */
-    private function connectReturnBaseUrl(): string
+    private function connectWayBack(string $mode): string
     {
-        $ownDomain = (string) Registry::getConfig()->getSslShopUrl();
+        $config = Registry::getConfig();
+        $session = Registry::getSession();
+        $adminBase = (string) $config->getShopUrl(0, true);
+        $ownBase = (string) $config->getSslShopUrl();
+        $query = '&stoken=' . $session->getSessionChallengeToken();
+        $shop = '&shop_param=' . $mode . ShopParameter::always((int) $config->getShopId());
+        $sessionId = (string) $session->getId();
 
-        return $ownDomain !== '' ? $ownDomain : (string) Registry::getConfig()->getShopUrl(0, true);
+        if ($ownBase === '' || $sessionId === '' || $this->hostOf($ownBase) === $this->hostOf($adminBase)) {
+            return $adminBase . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding' . $query . $shop;
+        }
+
+        return $ownBase . 'index.php?cl=' . StripeConnectRelayController::CONTROLLER . $query
+            . '&force_admin_sid=' . rawurlencode($sessionId)
+            . '&rtoken=' . rawurlencode((string) $session->getRemoteAccessToken()) . $shop;
     }
 
-    /**
-     * The admin session rides along only when the way back leaves the admin's origin: the EE admin lives on the main
-     * shop's URL, so a subshop's own domain holds no admin session and stripeFinishOnBoarding would answer with the
-     * login page. Same origin: nothing is added, the session cookie is there.
-     */
-    private function connectReturnSessionParameter(): string
+    private function hostOf(string $url): string
     {
-        $adminHost = parse_url((string) Registry::getConfig()->getShopUrl(0, true), PHP_URL_HOST);
-        if (parse_url($this->connectReturnBaseUrl(), PHP_URL_HOST) === $adminHost) {
-            return '';
-        }
-        $session = Registry::getSession();
-        $sessionId = (string) $session->getId();
-        if ($sessionId === '') {
-            return '';
-        }
-
-        return '&' . $session->getForcedName() . '=' . rawurlencode($sessionId);
+        return (string) parse_url($url, PHP_URL_HOST);
     }
 
     // -------------------------------------------------------------------------
