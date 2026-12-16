@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [v3.5.0-rc9 - 2026-12-16]
 
 ### Fixed
 - **EE multishop: a webhook event is handled only by the shop it belongs to (STRP-187).** Stripe
