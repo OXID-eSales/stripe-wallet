@@ -673,7 +673,7 @@ jobs:
       - name: Phase 2 - GraphQL tests (the group 'graphql' only)
         run: |
           set -o pipefail
-          docker compose exec -T -e XDEBUG_MODE=coverage php vendor/bin/phpunit \
+          docker compose exec -T -e XDEBUG_MODE=coverage php php -d display_errors=stderr vendor/bin/phpunit \
             -c /var/www/test-module/tests/phpunit.xml \
             --testsuite Integration \
             --bootstrap=/var/www/source/bootstrap.php \
