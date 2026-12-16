@@ -11,34 +11,27 @@ namespace OxidEsales\Payments\Stripe\Controller\Admin;
 
 use OxidEsales\Eshop\Application\Controller\Admin\AdminController;
 use OxidEsales\EshopCommunity\Internal\Container\ContainerFactory;
-use OxidEsales\EshopCommunity\Internal\Framework\Module\Configuration\Bridge\ModuleSettingBridgeInterface;
 use OxidEsales\Eshop\Core\Registry;
 use OxidEsales\PaymentBase\GraphQL\Admin\Service\PaymentRightsProvider;
 use OxidEsales\PaymentBase\Payment\AdminAccessDeniedException;
 use OxidEsales\PaymentBase\Payment\AdminChannelInterface;
-use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
-use OxidEsales\Payments\Stripe\Module;
+use OxidEsales\Payments\Stripe\Core\ConnectOnboarding;
+use OxidEsales\Payments\Stripe\Service\ConnectTicketInterface;
 
 /**
- * Admin controller for Stripe Connect OAuth onboarding.
+ * Admin controller that starts a "Connect with Stripe" onboarding (STRP-187).
  *
- * This controller handles only the post-OAuth landing page: it receives the
- * access_token + publishable_key returned by the Stripe Connect flow and
- * persists them into module settings.
- *
- * VR-24 H4 (S-5): the keys are accepted from a POST body only (a GET query lands in access logs and browser
- * history), only for an admin holding the payment CONFIG right, and only when their prefixes match the mode.
- *
- * Webhook registration (the "Create webhooks" button) lives in
- * ModuleConfiguration because its trigger is a button on the module_config
- * admin form next to the Webhook Endpoint field.
+ * The admin's Connect button lands here (GET, stoken). For an admin holding the payment CONFIG right it issues the
+ * one-time ticket of this shop and mode and sends the browser to the Connect middleware with the way back
+ * (ConnectOnboarding::wayBack): the shop's own frontend URL, where StripeConnectReturnController stores the keys the
+ * middleware POSTs against that ticket. No admin session leaves the admin.
  */
 class StripeConnect extends AdminController
 {
     /** @var string */
     protected $_sThisTemplate = '@oe_payments_stripe_wallet/admin/stripe_connect.html.twig';
 
-    private ModuleSettingBridgeInterface $moduleSettingService;
+    private ConnectTicketInterface $connectTicket;
     private AdminChannelInterface $adminChannel;
 
     /**
@@ -56,13 +49,13 @@ class StripeConnect extends AdminController
 
         $container = ContainerFactory::getInstance()->getContainer();
 
-        /** @var ModuleSettingBridgeInterface $moduleSettings */
-        $moduleSettings = $container->get(ModuleSettingBridgeInterface::class);
+        /** @var ConnectTicketInterface $connectTicket */
+        $connectTicket = $container->get(ConnectTicketInterface::class);
 
         /** @var AdminChannelInterface $adminChannel */
         $adminChannel = $container->get('stripe.admin_channel');
 
-        $this->initializeCollaborators($moduleSettings, $adminChannel);
+        $this->initializeCollaborators($connectTicket, $adminChannel);
     }
 
     /**
@@ -70,38 +63,42 @@ class StripeConnect extends AdminController
      * this directly with mocked collaborators.
      */
     protected function initializeCollaborators(
-        ModuleSettingBridgeInterface $moduleSettingService,
+        ConnectTicketInterface $connectTicket,
         AdminChannelInterface $adminChannel
     ): void {
-        $this->moduleSettingService = $moduleSettingService;
+        $this->connectTicket = $connectTicket;
         $this->adminChannel = $adminChannel;
     }
 
     /**
-     * Landing point when returning from Stripe OnBoarding process.
+     * Start of the onboarding: redirects to the Connect middleware, or renders the error page.
      *
      * @return false|void
      */
-    public function stripeFinishOnBoarding()
+    public function stripeStartOnBoarding()
     {
         if (!Registry::getSession()->checkSessionChallenge()) {
             return false;
         }
 
-        $blSuccess = $this->mayOnboard() && $this->persistPostedCredentials();
+        $mode = $this->requestedMode();
+        if ($mode === '' || !$this->mayOnboard()) {
+            $this->showError();
+            return;
+        }
 
-        $viewData = $this->getViewData();
-        $viewData['blIsSuccess']    = $blSuccess;
-        $viewData['backToAdminUrl'] = $this->getViewConfig()->getSslSelfLink();
-        $this->setViewData($viewData);
+        $config = Registry::getConfig();
+        $wayBack = ConnectOnboarding::wayBack(
+            (string) $config->getSslShopUrl(),
+            $this->connectTicket->issue($mode),
+            $mode,
+            (int) $config->getShopId()
+        );
+        $this->redirectTo(ConnectOnboarding::middlewareUrl($mode, $wayBack));
     }
 
     private function mayOnboard(): bool
     {
-        if ($this->requestMethod() !== 'POST') {
-            return false;
-        }
-
         try {
             $this->adminChannel->requireRight(PaymentRightsProvider::CONFIG);
         } catch (AdminAccessDeniedException) {
@@ -111,74 +108,36 @@ class StripeConnect extends AdminController
         return true;
     }
 
-    private function persistPostedCredentials(): bool
+    private function requestedMode(): string
     {
-        $accessToken    = $this->postedParameter('access_token');
-        $publishableKey = $this->postedParameter('publishable_key');
-        $mode           = $this->postedParameter('shop_param');
+        $mode = $this->requestParameter('mode');
 
-        if (!$this->isValidOnboardingPayload($accessToken, $publishableKey, $mode)) {
-            return false;
-        }
+        return ConnectOnboarding::isMode($mode) ? $mode : '';
+    }
 
-        $this->persistCredentials($mode, $accessToken, $publishableKey);
-
-        return true;
+    private function showError(): void
+    {
+        $viewData = $this->getViewData();
+        $viewData['blIsSuccess']    = false;
+        $viewData['backToAdminUrl'] = $this->getViewConfig()->getSslSelfLink();
+        $this->setViewData($viewData);
     }
 
     /**
-     * Protected seam: the HTTP method of the request.
+     * Protected seam: a request parameter.
      */
-    protected function requestMethod(): string
+    protected function requestParameter(string $name): string
     {
-        $method = $_SERVER['REQUEST_METHOD'] ?? '';
+        $value = Registry::getRequest()->getRequestEscapedParameter($name);
 
-        return is_string($method) ? strtoupper($method) : '';
+        return is_string($value) ? $value : '';
     }
 
     /**
-     * Protected seam: a field of the POST body. The merged request (GET + POST) is not read, so a key in the
-     * query string is never taken.
+     * Protected seam: the redirect that ends the request.
      */
-    protected function postedParameter(string $name): string
+    protected function redirectTo(string $url): void
     {
-        $value = $_POST[$name] ?? '';
-
-        return is_string($value) ? trim($value) : '';
-    }
-
-    private function isValidOnboardingPayload(string $accessToken, string $publishableKey, string $mode): bool
-    {
-        if ($mode !== StripeDefinitions::MODE_TEST && $mode !== StripeDefinitions::MODE_LIVE) {
-            return false;
-        }
-
-        return $this->isSecretKeyOfMode($accessToken, $mode)
-            && str_starts_with($publishableKey, 'pk_' . $mode . '_');
-    }
-
-    /**
-     * A secret (`sk_`) or restricted (`rk_`) key of the mode, never a webhook secret or the other mode's key.
-     */
-    private function isSecretKeyOfMode(string $accessToken, string $mode): bool
-    {
-        return str_starts_with($accessToken, 'sk_' . $mode . '_')
-            || str_starts_with($accessToken, 'rk_' . $mode . '_');
-    }
-
-    private function persistCredentials(string $mode, string $accessToken, string $publishableKey): void
-    {
-        $this->moduleSettingService->save($this->tokenKey($mode), $accessToken, Module::MODULE_ID);
-        $this->moduleSettingService->save($this->publishableKeyKey($mode), $publishableKey, Module::MODULE_ID);
-    }
-
-    private function tokenKey(string $mode): string
-    {
-        return $mode === StripeDefinitions::MODE_LIVE ? 'sStripeLiveToken' : 'sStripeTestToken';
-    }
-
-    private function publishableKeyKey(string $mode): string
-    {
-        return $mode === StripeDefinitions::MODE_LIVE ? 'sStripeLivePk' : 'sStripeTestPk';
+        Registry::getUtils()->redirect($url, false, 302);
     }
 }

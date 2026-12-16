@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OxidEsales\Payments\Stripe\Controller\Admin;
 
-use OxidEsales\Payments\Stripe\Controller\StripeConnectRelayController;
 use OxidEsales\Payments\Stripe\Core\ShopParameter;
 use OxidEsales\PaymentBase\Logging\ThrowableSummaryInterface;
 use OxidEsales\Eshop\Core\Registry;
@@ -50,19 +49,6 @@ use Psr\Log\NullLogger;
  */
 class ModuleConfiguration extends ModuleConfiguration_parent
 {
-    /**
-     * Stripe Connect onboarding middleware URL for test mode.
-     * Kept here rather than in StripeDefinitions to isolate admin-UI routing
-     * from the core payment definitions. The middleware hosts are dev-osm (test) and osm (live);
-     * stripe-middleware-test.oxid-esales.com answers 404.
-     */
-    private const CONNECT_MIDDLEWARE_TEST_URL = 'https://dev-osm.oxid-esales.com/stripe-connect';
-
-    /**
-     * Stripe Connect onboarding middleware URL for live mode.
-     */
-    private const CONNECT_MIDDLEWARE_LIVE_URL = 'https://osm.oxid-esales.com/stripe-connect';
-
     private ?ModuleConfigurationServiceInterface $moduleConfig = null;
     private ?WebhookEndpointRegistrarInterface $webhookRegistrar = null;
     private ?LoggerInterface $webhookLogger = null;
@@ -201,53 +187,20 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     }
 
     /**
-     * Generate Stripe Connect URL for onboarding
+     * The "Connect with Stripe" button: the admin action that starts the onboarding for this shop and mode
+     * (StripeConnect::stripeStartOnBoarding, STRP-187). It issues the one-time ticket and leaves for the middleware
+     * only when pressed; &shp keeps it on this shop whatever the admin opens in another tab meanwhile.
      *
-     * @param string $sVarName
-     * @return string
+     * Relative on purpose: it resolves against the admin page it sits on, so it stays on the origin the admin session
+     * lives on. Config::getShopHomeUrl() is the frontend's index.php and getCurrentShopUrl() a subshop's own domain.
      */
     public function stripeGetConnectUrl(string $sVarName): string
     {
-        $sMode = $sVarName === 'sStripeTestToken' ? StripeDefinitions::MODE_TEST : StripeDefinitions::MODE_LIVE;
-        $redirectUrl = $this->connectWayBack($sMode);
+        $mode = $sVarName === 'sStripeTestToken' ? StripeDefinitions::MODE_TEST : StripeDefinitions::MODE_LIVE;
 
-        if ($sMode === StripeDefinitions::MODE_TEST) {
-            return self::CONNECT_MIDDLEWARE_TEST_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
-        }
-        return self::CONNECT_MIDDLEWARE_LIVE_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
-    }
-
-    /**
-     * Where the Connect onboarding comes back to (STRP-187); &shp names the shop either way.
-     *
-     * A shop without an own domain: straight to the admin action on the main shop's URL, where the admin session lives.
-     * A subshop with an own domain (sMallSSLShopURL): to StripeConnectRelayController on that domain, which passes the
-     * credentials on to that domain's admin action. The way back then carries the admin session (force_admin_sid) and
-     * its remote-access token (rtoken, without which OXID's cookie check takes the session for a swapped client); the
-     * relay sets the cookie the admin's authorize() asks for on a domain the browser has never been on.
-     */
-    private function connectWayBack(string $mode): string
-    {
-        $config = Registry::getConfig();
-        $session = Registry::getSession();
-        $adminBase = (string) $config->getShopUrl(0, true);
-        $ownBase = (string) $config->getSslShopUrl();
-        $query = '&stoken=' . $session->getSessionChallengeToken();
-        $shop = '&shop_param=' . $mode . ShopParameter::always((int) $config->getShopId());
-        $sessionId = (string) $session->getId();
-
-        if ($ownBase === '' || $sessionId === '' || $this->hostOf($ownBase) === $this->hostOf($adminBase)) {
-            return $adminBase . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding' . $query . $shop;
-        }
-
-        return $ownBase . 'index.php?cl=' . StripeConnectRelayController::CONTROLLER . $query
-            . '&force_admin_sid=' . rawurlencode($sessionId)
-            . '&rtoken=' . rawurlencode((string) $session->getRemoteAccessToken()) . $shop;
-    }
-
-    private function hostOf(string $url): string
-    {
-        return (string) parse_url($url, PHP_URL_HOST);
+        return 'index.php?cl=StripeConnect&fnc=stripeStartOnBoarding&mode=' . $mode
+            . '&stoken=' . Registry::getSession()->getSessionChallengeToken()
+            . ShopParameter::always((int) Registry::getConfig()->getShopId());
     }
 
     // -------------------------------------------------------------------------

@@ -1014,6 +1014,14 @@ services:
     class: OxidEsales\Payments\Stripe\Service\OxidShopStripeAccountStore
     public: false
 
+  # STRP-187: the one-time ticket of a "Connect with Stripe" onboarding; the admin start action and the
+  # frontend way back (StripeConnectReturnController) resolve it from the container.
+  OxidEsales\Payments\Stripe\Service\ConnectTicketInterface:
+    class: OxidEsales\Payments\Stripe\Service\ConnectTicket
+    arguments:
+      $confVars: '@OxidEsales\Payments\Stripe\GraphQL\Admin\Service\ModuleConfVarsInterface'
+    public: true
+
   # Sprint 114.4: Tagged stripe.webhook_handler services — one per event type.
   # Registered here; injected into StripeWebhookProcessor via !tagged_iterator.
 

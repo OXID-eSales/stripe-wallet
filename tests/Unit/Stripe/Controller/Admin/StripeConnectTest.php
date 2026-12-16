@@ -9,244 +9,201 @@ declare(strict_types=1);
 
 namespace OxidEsales\Payments\Stripe\Tests\Unit\Stripe\Controller\Admin;
 
+use OxidEsales\Eshop\Core\Config;
 use OxidEsales\Eshop\Core\Registry;
 use OxidEsales\Eshop\Core\Session;
-use OxidEsales\EshopCommunity\Internal\Framework\Module\Configuration\Bridge\ModuleSettingBridgeInterface;
-use OxidEsales\Payments\Stripe\Controller\Admin\StripeConnect;
 use OxidEsales\PaymentBase\GraphQL\Admin\Service\PaymentRightsProvider;
 use OxidEsales\PaymentBase\Payment\AdminAccessDeniedException;
 use OxidEsales\PaymentBase\Payment\AdminChannelInterface;
+use OxidEsales\Payments\Stripe\Controller\Admin\StripeConnect;
+use OxidEsales\Payments\Stripe\Service\ConnectTicketInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Tests `StripeConnect::stripeFinishOnBoarding()` — the OAuth return landing action (VR-24 H4: POST only, CONFIG right,
-key prefixes checked against the mode).
- *
- * The controller has a single responsibility now: persist the access_token and
- * publishable_key returned by Stripe Connect, set a success/failure flag for the
- * view. Webhook registration was moved to `ModuleConfiguration` in Sprint 111
- * (see ModuleConfigurationWebhookActionTest).
+ * Tests `StripeConnect::stripeStartOnBoarding()` (STRP-187): an admin with the payment CONFIG right gets a one-time
+ * ticket for this shop and mode and is sent to the Connect middleware; the way back is the shop's own frontend URL
+ * and carries the ticket, never the admin session.
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\OxidEsales\Payments\Stripe\Controller\Admin\StripeConnect::class)]
+#[CoversClass(StripeConnect::class)]
 final class StripeConnectTest extends TestCase
 {
-    private ModuleSettingBridgeInterface&MockObject $moduleSettings;
+    private const OWN_DOMAIN = 'https://own-subshop-domain.example/';
+    private const TICKET = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    private ConnectTicketInterface&MockObject $connectTicket;
     private AdminChannelInterface&MockObject $adminChannel;
-    private string $requestMethod = 'POST';
-    /** @var array<string, string> */
-    private array $posted = [];
     private Session&MockObject $session;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->moduleSettings = $this->createMock(ModuleSettingBridgeInterface::class);
-        $this->adminChannel   = $this->createMock(AdminChannelInterface::class);
-        $this->session        = $this->createMock(Session::class);
+        $this->connectTicket = $this->createMock(ConnectTicketInterface::class);
+        $this->adminChannel = $this->createMock(AdminChannelInterface::class);
+        $this->session = $this->createMock(Session::class);
+        $this->session->method('getId')->willReturn('sid_admin_1');
+        Registry::set(Session::class, $this->session);
+
+        $config = $this->createMock(Config::class);
+        $config->method('getShopId')->willReturn(3);
+        $config->method('getSslShopUrl')->willReturn(self::OWN_DOMAIN);
+        Registry::set(Config::class, $config);
     }
 
     protected function tearDown(): void
     {
         Registry::set(Session::class, null);
+        Registry::set(Config::class, null);
         parent::tearDown();
     }
 
-    public function testFinishOnBoardingPersistsTestModeAccessTokenAndPublishableKey(): void
+    public function testTestModeIssuesATicketAndGoesToTheTestMiddleware(): void
     {
-        $this->givenValidOnboardingReturn('test', 'sk_test_abc', 'pk_test_xyz');
+        $this->session->method('checkSessionChallenge')->willReturn(true);
+        $this->connectTicket->expects($this->once())->method('issue')->with('test')->willReturn(self::TICKET);
 
-        $saved = [];
-        $this->moduleSettings->method('save')
-            ->willReturnCallback(function (string $name, mixed $value) use (&$saved): void {
-                $saved[$name] = $value;
-            });
+        $controller = $this->createController('test');
+        $controller->stripeStartOnBoarding();
 
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertSame('sk_test_abc', $saved['sStripeTestToken'] ?? null);
-        $this->assertSame('pk_test_xyz', $saved['sStripeTestPk']    ?? null);
-        $this->assertTrue($controller->getViewData()['blIsSuccess']);
+        self::assertStringStartsWith(
+            'https://dev-osm.oxid-esales.com/stripe-connect?shop_redirect_url=',
+            $controller->redirectedTo
+        );
+        self::assertSame(
+            self::OWN_DOMAIN . 'index.php?cl=StripeConnectReturn&ticket=' . self::TICKET . '&shop_param=test&shp=3',
+            $this->wayBackOf($controller->redirectedTo)
+        );
     }
 
-    public function testFinishOnBoardingPersistsLiveModeAccessTokenAndPublishableKey(): void
+    public function testLiveModeGoesToTheLiveMiddleware(): void
     {
-        $this->givenValidOnboardingReturn('live', 'sk_live_abc', 'pk_live_xyz');
+        $this->session->method('checkSessionChallenge')->willReturn(true);
+        $this->connectTicket->expects($this->once())->method('issue')->with('live')->willReturn(self::TICKET);
 
-        $saved = [];
-        $this->moduleSettings->method('save')
-            ->willReturnCallback(function (string $name, mixed $value) use (&$saved): void {
-                $saved[$name] = $value;
-            });
+        $controller = $this->createController('live');
+        $controller->stripeStartOnBoarding();
 
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertSame('sk_live_abc', $saved['sStripeLiveToken'] ?? null);
-        $this->assertSame('pk_live_xyz', $saved['sStripeLivePk']    ?? null);
-        $this->assertTrue($controller->getViewData()['blIsSuccess']);
+        self::assertStringStartsWith('https://osm.oxid-esales.com/stripe-connect?shop_redirect_url=', $controller->redirectedTo);
+        self::assertStringContainsString('&shop_param=live&shp=3', $this->wayBackOf($controller->redirectedTo));
     }
 
-    public function testFinishOnBoardingDoesNotSaveWhenModeIsInvalid(): void
+    public function testTheAdminSessionNeverLeavesTheAdmin(): void
     {
-        $this->givenValidOnboardingReturn('bogus_mode', 'sk_test_abc', 'pk_test_xyz');
+        $this->session->method('checkSessionChallenge')->willReturn(true);
+        $this->session->method('getSessionChallengeToken')->willReturn('stoken_1');
+        $this->session->method('getRemoteAccessToken')->willReturn('rtok_1');
+        $this->connectTicket->method('issue')->willReturn(self::TICKET);
 
-        $this->moduleSettings->expects($this->never())->method('save');
+        $controller = $this->createController('test');
+        $controller->stripeStartOnBoarding();
 
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertFalse($controller->getViewData()['blIsSuccess']);
+        foreach (['sid_admin_1', 'rtok_1', 'stoken_1', 'force_', 'rtoken', 'stoken'] as $secret) {
+            self::assertStringNotContainsString($secret, $controller->redirectedTo);
+        }
     }
 
-    public function testFinishOnBoardingDoesNotSaveWhenAccessTokenIsEmpty(): void
-    {
-        $this->givenValidOnboardingReturn('test', '', 'pk_test_xyz');
-
-        $this->moduleSettings->expects($this->never())->method('save');
-
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertFalse($controller->getViewData()['blIsSuccess']);
-    }
-
-    public function testFinishOnBoardingReturnsFalseWhenSessionChallengeFails(): void
+    public function testAFailedSessionChallengeIssuesNothing(): void
     {
         $this->session->method('checkSessionChallenge')->willReturn(false);
-        Registry::set(Session::class, $this->session);
+        $this->connectTicket->expects($this->never())->method('issue');
 
-        $this->moduleSettings->expects($this->never())->method('save');
+        $controller = $this->createController('test');
 
-        $controller = $this->createController();
-        $result = $controller->stripeFinishOnBoarding();
-
-        $this->assertFalse($result);
+        self::assertFalse($controller->stripeStartOnBoarding());
+        self::assertSame('', $controller->redirectedTo);
     }
 
-    public function testRejectsGetWithAccessToken(): void
+    public function testWithoutTheConfigRightNothingIsIssued(): void
     {
-        $this->givenValidOnboardingReturn('test', 'sk_test_abc', 'pk_test_xyz');
-        $this->requestMethod = 'GET';
-
-        $this->moduleSettings->expects($this->never())->method('save');
-
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertFalse($controller->getViewData()['blIsSuccess']);
-    }
-
-    public function testRequiresPaymentConfigRight(): void
-    {
-        $this->givenValidOnboardingReturn('test', 'sk_test_abc', 'pk_test_xyz');
+        $this->session->method('checkSessionChallenge')->willReturn(true);
         $this->adminChannel->expects($this->once())
             ->method('requireRight')
             ->with(PaymentRightsProvider::CONFIG)
             ->willThrowException(new AdminAccessDeniedException('right_missing', 'no right'));
+        $this->connectTicket->expects($this->never())->method('issue');
 
-        $this->moduleSettings->expects($this->never())->method('save');
+        $controller = $this->createController('test');
+        $controller->stripeStartOnBoarding();
 
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertFalse($controller->getViewData()['blIsSuccess']);
+        self::assertSame('', $controller->redirectedTo);
+        self::assertFalse($controller->getViewData()['blIsSuccess']);
     }
 
-    /**
-     * @return array<string, array{string, string, string}>
-     */
-    public static function mismatchingKeys(): array
-    {
-        return [
-            'live secret key in test mode' => ['test', 'sk_live_abc', 'pk_test_xyz'],
-            'test secret key in live mode' => ['live', 'sk_test_abc', 'pk_live_xyz'],
-            'live publishable key in test mode' => ['test', 'sk_test_abc', 'pk_live_xyz'],
-            'not a key at all' => ['test', 'whsec_abc', 'pk_test_xyz'],
-            'no publishable key' => ['test', 'sk_test_abc', ''],
-        ];
-    }
-
-    #[\PHPUnit\Framework\Attributes\DataProvider('mismatchingKeys')]
-    public function testValidatesKeyPrefixAgainstMode(string $mode, string $accessToken, string $publishableKey): void
-    {
-        $this->givenValidOnboardingReturn($mode, $accessToken, $publishableKey);
-
-        $this->moduleSettings->expects($this->never())->method('save');
-
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertFalse($controller->getViewData()['blIsSuccess']);
-    }
-
-    public function testRestrictedKeyIsAccepted(): void
-    {
-        $this->givenValidOnboardingReturn('live', 'rk_live_abc', 'pk_live_xyz');
-
-        $this->moduleSettings->expects($this->exactly(2))->method('save');
-
-        $controller = $this->createController();
-        $controller->stripeFinishOnBoarding();
-
-        $this->assertTrue($controller->getViewData()['blIsSuccess']);
-    }
-
-    private function givenValidOnboardingReturn(string $mode, string $accessToken, string $pk): void
+    public function testAnUnknownModeIssuesNothing(): void
     {
         $this->session->method('checkSessionChallenge')->willReturn(true);
-        Registry::set(Session::class, $this->session);
+        $this->connectTicket->expects($this->never())->method('issue');
 
-        $this->posted = ['access_token' => $accessToken, 'publishable_key' => $pk, 'shop_param' => $mode];
+        $controller = $this->createController('prod');
+        $controller->stripeStartOnBoarding();
+
+        self::assertSame('', $controller->redirectedTo);
+        self::assertFalse($controller->getViewData()['blIsSuccess']);
     }
 
-    private function createController(): StripeConnect
+    private function wayBackOf(string $middlewareUrl): string
     {
-        return new class ($this->moduleSettings, $this->adminChannel, $this->requestMethod, $this->posted) extends StripeConnect {
-            /** @var array<string, mixed> */
-            public array $exposedViewData = [];
+        parse_str((string) parse_url($middlewareUrl, PHP_URL_QUERY), $query);
+        self::assertIsString($query['shop_redirect_url'] ?? null);
 
-            /** @param array<string, string> $posted */
-            public function __construct(
-                ModuleSettingBridgeInterface $moduleSettings,
-                AdminChannelInterface $adminChannel,
-                private readonly string $method,
-                private readonly array $posted
-            ) {
-                // Bypass parent::__construct() to avoid OXID admin bootstrap.
-                $this->initializeCollaborators($moduleSettings, $adminChannel);
-            }
+        return $query['shop_redirect_url'];
+    }
 
-            protected function requestMethod(): string
+    private function createController(string $mode): TestableStripeConnect
+    {
+        return new TestableStripeConnect($this->connectTicket, $this->adminChannel, ['mode' => $mode]);
+    }
+}
+
+/**
+ * Testable subclass (module CLAUDE.md pattern): request, redirect and view are seams.
+ */
+final class TestableStripeConnect extends StripeConnect
+{
+    public string $redirectedTo = '';
+    /** @var array<string, mixed> */
+    public array $exposedViewData = [];
+
+    /**
+     * @param array<string, string> $request
+     */
+    public function __construct(
+        ConnectTicketInterface $connectTicket,
+        AdminChannelInterface $adminChannel,
+        private readonly array $request
+    ) {
+        // Bypass parent::__construct() to avoid OXID admin bootstrap.
+        $this->initializeCollaborators($connectTicket, $adminChannel);
+    }
+
+    protected function requestParameter(string $name): string
+    {
+        return $this->request[$name] ?? '';
+    }
+
+    protected function redirectTo(string $url): void
+    {
+        $this->redirectedTo = $url;
+    }
+
+    public function getViewConfig(): object // phpcs:ignore
+    {
+        return new class {
+            public function getSslSelfLink(): string
             {
-                return $this->method;
-            }
-
-            protected function postedParameter(string $name): string
-            {
-                return $this->posted[$name] ?? '';
-            }
-
-            public function getViewConfig(): object // phpcs:ignore
-            {
-                return new class {
-                    public function getSslSelfLink(): string
-                    {
-                        return 'https://shop.example.com/admin/';
-                    }
-                };
-            }
-
-            public function getViewData(): array
-            {
-                return $this->exposedViewData;
-            }
-
-            public function setViewData($aViewData = null): void
-            {
-                $this->exposedViewData = $aViewData ?? [];
+                return 'https://shop.example.com/admin/';
             }
         };
+    }
+
+    public function getViewData(): array
+    {
+        return $this->exposedViewData;
+    }
+
+    public function setViewData($aViewData = null): void
+    {
+        $this->exposedViewData = $aViewData ?? [];
     }
 }
