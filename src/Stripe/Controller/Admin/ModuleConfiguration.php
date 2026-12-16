@@ -208,8 +208,9 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     public function stripeGetConnectUrl(string $sVarName): string
     {
         $sMode = $sVarName === 'sStripeTestToken' ? StripeDefinitions::MODE_TEST : StripeDefinitions::MODE_LIVE;
-        $redirectUrl = Registry::getConfig()->getShopUrl(0, true) . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding';
+        $redirectUrl = $this->connectReturnBaseUrl() . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding';
         $redirectUrl .= '&stoken=' . Registry::getSession()->getSessionChallengeToken();
+        $redirectUrl .= $this->connectReturnSessionParameter();
         $redirectUrl .= '&shop_param=' . $sMode;
         $redirectUrl .= ShopParameter::always((int) Registry::getConfig()->getShopId());
 
@@ -217,6 +218,33 @@ class ModuleConfiguration extends ModuleConfiguration_parent
             return self::CONNECT_MIDDLEWARE_TEST_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
         }
         return self::CONNECT_MIDDLEWARE_LIVE_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
+    }
+
+    /**
+     * The base URL the Connect onboarding returns to (STRP-187): the shop's own domain when the subshop has one
+     * (sMallSSLShopURL), else the main shop's URL. The shop itself is named by &shp either way.
+     */
+    private function connectReturnBaseUrl(): string
+    {
+        $ownDomain = (string) Registry::getConfig()->getSslShopUrl();
+
+        return $ownDomain !== '' ? $ownDomain : (string) Registry::getConfig()->getShopUrl(0, true);
+    }
+
+    /**
+     * The admin session rides along only when the way back leaves the admin's origin: the EE admin lives on the main
+     * shop's URL, so a subshop's own domain holds no admin session and stripeFinishOnBoarding would answer with the
+     * login page. Same origin: nothing is added, the session cookie is there.
+     */
+    private function connectReturnSessionParameter(): string
+    {
+        $adminHost = parse_url((string) Registry::getConfig()->getShopUrl(0, true), PHP_URL_HOST);
+        if (parse_url($this->connectReturnBaseUrl(), PHP_URL_HOST) === $adminHost) {
+            return '';
+        }
+        $session = Registry::getSession();
+
+        return '&' . $session->getForcedName() . '=' . rawurlencode((string) $session->getId());
     }
 
     // -------------------------------------------------------------------------

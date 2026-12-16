@@ -14,40 +14,32 @@ use OxidEsales\Eshop\Core\Registry;
 use OxidEsales\Eshop\Core\Session;
 use OxidEsales\Payments\Stripe\Controller\Admin\ModuleConfiguration;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Guard: "Connect with Stripe" brings the admin back to the ADMIN's origin and names the shop with &shp.
+ * "Connect with Stripe" (STRP-187, EE multishop): a subshop with its own domain gets the onboarding back on that
+ * domain, a shop without one on the main shop's URL; &shp names the shop either way.
  *
- * The way back (StripeConnect::stripeFinishOnBoarding) is a POST that needs the admin session. The EE admin lives on
- * one origin - the main shop's sShopURL; a login on any subshop domain redirects there - so the valid session exists
- * only on that origin. A way back to a subshop's own domain (sMallSSLShopURL) arrives without a session and lands on
- * the admin login page: measured 2026-12-16 on a five-shop EE (STRP-187), shops with an own domain stored nothing,
- * while the admin origin + &shp=N stored the credentials in shop N for every shop. Do not "fix" this towards the
- * subshop's domain.
+ * The way back (StripeConnect::stripeFinishOnBoarding) is an admin POST that needs the admin session, and the EE admin
+ * lives on the main shop's URL only. A way back to another domain therefore carries the session (force_admin_sid):
+ * without it the subshop's domain answers with the admin login page and stores nothing (measured 2026-12-16 on a
+ * five-shop EE). The session id is added only when the way back leaves the admin's origin.
  */
 #[CoversClass(ModuleConfiguration::class)]
 final class ModuleConfigurationConnectUrlTest extends TestCase
 {
-    private Config&MockObject $config;
+    private const MAIN = 'https://main.example/';
+    private const OWN_DOMAIN = 'https://own-subshop-domain.example/';
 
     protected function setUp(): void
     {
         parent::setUp();
         $session = $this->createMock(Session::class);
         $session->method('getSessionChallengeToken')->willReturn('tok_test');
+        $session->method('getForcedName')->willReturn('force_admin_sid');
+        $session->method('getId')->willReturn('sid_admin_1');
         Registry::set(Session::class, $session);
-
-        $this->config = $this->createMock(Config::class);
-        // The admin flavour answers the main shop's base URL - the origin the admin session lives on.
-        $this->config->method('getShopUrl')->willReturnCallback(
-            static fn ($lang = null, $admin = null): string => $admin ? 'http://admin.example/' : 'https://storefront.example/'
-        );
-        // A subshop's own domain: must NOT be the way back.
-        $this->config->method('getSslShopUrl')->willReturn('https://own-subshop-domain.example/');
-        Registry::set(Config::class, $this->config);
     }
 
     protected function tearDown(): void
@@ -57,35 +49,48 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
         parent::tearDown();
     }
 
-    /**
-     * @return iterable<string, array{int}>
-     */
-    public static function shops(): iterable
+    public function testAShopWithoutAnOwnDomainReturnsToTheMainShopAndNamesItself(): void
     {
-        yield 'main shop' => [1];
-        yield 'subshop with an own domain' => [3];
-        yield 'subshop without an own domain' => [5];
-    }
-
-    #[DataProvider('shops')]
-    public function testTheWayBackIsTheAdminOriginAndNamesTheShop(int $shopId): void
-    {
-        $this->config->method('getShopId')->willReturn($shopId);
+        // Without sMallSSLShopURL the shop's SSL URL is the main shop's.
+        $this->shop(5, self::MAIN);
 
         $redirect = $this->redirectOf((new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken'));
 
         self::assertStringStartsWith(
-            'http://admin.example/admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding',
+            self::MAIN . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding',
             $redirect
         );
-        self::assertStringNotContainsString('own-subshop-domain.example', $redirect);
         self::assertStringContainsString('&shop_param=test', $redirect);
-        self::assertStringEndsWith('&shp=' . $shopId, $redirect);
+        self::assertStringEndsWith('&shp=5', $redirect);
+    }
+
+    public function testTheAdminSessionStaysOutOfTheUrlOnTheAdminsOwnOrigin(): void
+    {
+        $this->shop(1, self::MAIN);
+
+        $redirect = $this->redirectOf((new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken'));
+
+        self::assertStringNotContainsString('force_admin_sid', $redirect);
+        self::assertStringNotContainsString('sid_admin_1', $redirect);
+    }
+
+    public function testASubshopWithAnOwnDomainReturnsToThatDomainWithTheAdminSession(): void
+    {
+        $this->shop(3, self::OWN_DOMAIN);
+
+        $redirect = $this->redirectOf((new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken'));
+
+        self::assertStringStartsWith(
+            self::OWN_DOMAIN . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding',
+            $redirect
+        );
+        self::assertStringContainsString('&force_admin_sid=sid_admin_1', $redirect);
+        self::assertStringEndsWith('&shp=3', $redirect);
     }
 
     public function testTestModeUsesTheTestMiddleware(): void
     {
-        $this->config->method('getShopId')->willReturn(3);
+        $this->shop(3, self::OWN_DOMAIN);
 
         $url = (new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken');
 
@@ -95,15 +100,26 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
 
     public function testLiveModeUsesTheLiveMiddlewareWithTheSameWayBack(): void
     {
-        $this->config->method('getShopId')->willReturn(3);
+        $this->shop(3, self::OWN_DOMAIN);
 
         $url = (new ModuleConfiguration())->stripeGetConnectUrl('sStripeLiveToken');
 
         self::assertStringStartsWith('https://osm.oxid-esales.com/stripe-connect?shop_redirect_url=', $url);
         $redirect = $this->redirectOf($url);
-        self::assertStringStartsWith('http://admin.example/admin/index.php', $redirect);
+        self::assertStringStartsWith(self::OWN_DOMAIN . 'admin/index.php', $redirect);
         self::assertStringContainsString('&shop_param=live', $redirect);
         self::assertStringEndsWith('&shp=3', $redirect);
+    }
+
+    private function shop(int $shopId, string $sslShopUrl): void
+    {
+        /** @var Config&MockObject $config */
+        $config = $this->createMock(Config::class);
+        $config->method('getShopId')->willReturn($shopId);
+        // The admin flavour answers the main shop's URL - the origin the admin session lives on.
+        $config->method('getShopUrl')->willReturn(self::MAIN);
+        $config->method('getSslShopUrl')->willReturn($sslShopUrl);
+        Registry::set(Config::class, $config);
     }
 
     private function redirectOf(string $connectUrl): string

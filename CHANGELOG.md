@@ -19,6 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **"Connect with Stripe" works again in test mode.** The test-mode button pointed at
   `stripe-middleware-test.oxid-esales.com`, which answers 404; it now uses the test middleware
   `dev-osm.oxid-esales.com` (live mode already used `osm.oxid-esales.com`).
+- **EE multishop: "Connect with Stripe" returns to the subshop's own domain (STRP-187).** A subshop with its own
+  domain (`sMallSSLShopURL`) gets the onboarding back on that domain, a shop without one on the main shop's URL; `&shp`
+  names the shop either way. The EE admin session lives on the main shop's URL only, so a way back to another domain
+  carries the admin session id (`force_admin_sid`) - without it that domain answers with the admin login page and
+  nothing is stored. The session id is added only when the way back leaves the admin's origin; it passes the Connect
+  middleware and Stripe in the redirect URL.
 
 ## [v3.5.0-rc8 - 2026-12-15]
 
