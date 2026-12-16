@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
-- **EE multishop: a webhook event is handled only by the shop it belongs to (STRP-187, Bartosz Sosnowski).** Stripe
+- **EE multishop: a webhook event is handled only by the shop it belongs to (STRP-187).** Stripe
   delivers each event to every endpoint of the account: subshops sharing one Stripe account, and every shop's platform
   (Connect) endpoint. The first shop to receive an event used to claim it - and either finalised another shop's
   contract in its own context (wrong shop in the audit row, the other shop's mails) or refused it and left the owner
