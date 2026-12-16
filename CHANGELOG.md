@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- **EE multishop: a webhook event is handled only by the shop it belongs to (STRP-187, Bartosz Sosnowski).** Stripe
+  delivers each event to every endpoint of the account: subshops sharing one Stripe account, and every shop's platform
+  (Connect) endpoint. The first shop to receive an event used to claim it - and either finalised another shop's
+  contract in its own context (wrong shop in the audit row, the other shop's mails) or refused it and left the owner
+  shop with "Already processed". The origin policy now also compares the shop the event's contract was made in (else
+  the metadata `shop_id`) with the current shop, and answers a foreign event 200 (`ignored_foreign_shop`) **before**
+  the event is claimed. Needs payment-base with `AbstractWebhookProcessor::refusalBeforeClaim()`; with an older
+  payment-base the check runs after the claim, as before. Every subshop needs its own webhook endpoint ("Create
+  webhooks" in each shop) - an event of a shop without one is no longer handled by another shop.
+- **"Connect with Stripe" works again in test mode.** The test-mode button pointed at
+  `stripe-middleware-test.oxid-esales.com`, which answers 404; it now uses the test middleware
+  `dev-osm.oxid-esales.com` (live mode already used `osm.oxid-esales.com`).
+- **EE multishop: "Connect with Stripe" returns to the shop it was started in, on that shop's own URL (STRP-187),
+  with a one-time ticket instead of the admin session.** The button now opens the admin action
+  `cl=StripeConnect&fnc=stripeStartOnBoarding` (stoken, payment CONFIG right). It issues a random ticket for the shop
+  and mode - stored only as a SHA-256 hash with its expiry in the module's oxconfig variable
+  `sStripeConnectTicketTest`/`Live`, valid one hour, redeemable once, replaced by a newer start - and sends the browser
+  to the Connect middleware. The way back is the shop's own frontend URL (its own domain, or the main shop's URL)
+  `index.php?cl=StripeConnectReturn&ticket=…&shop_param=<mode>&shp=<id>`; the new frontend controller
+  `StripeConnectReturnController` stores the POSTed keys (secret/restricted and publishable key of that mode only)
+  when the ticket is valid and shows the result. Nothing of the admin session passes the middleware any more: the URL
+  in the middleware's logs or the browser history is worth one unused, short-lived ticket at most.
+  `StripeConnect::stripeFinishOnBoarding()` is gone. **After the update:** the new controller must reach every
+  shop's module configuration (reinstall/activate the module per shop); an onboarding started before the update
+  cannot be finished - start it again.
+
 ## [v3.5.0-rc8 - 2026-12-15]
 
 ### Added

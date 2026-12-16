@@ -63,4 +63,8 @@ $aLang = [
     // the action that resolves it.
     'STRIPE_SHEET_STALE'                                      => "Ihr Warenkorb hat sich geändert, dieses Zahlungsformular ist nicht mehr aktuell.",
     'STRIPE_SHEET_REFRESH'                                    => "Zahlungsformular aktualisieren",
+
+    // STRP-187: the page of the Connect onboarding's way back (StripeConnectReturnController)
+    'STRIPE_CONNECT_SUCCESS'                                  => 'Stripe-Onboarding erfolgreich.',
+    'STRIPE_CONNECT_ERROR'                                    => 'Während des Stripe-Onboardings ist ein Fehler aufgetreten.',
 ];

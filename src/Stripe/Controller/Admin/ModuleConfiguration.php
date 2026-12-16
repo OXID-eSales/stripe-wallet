@@ -49,18 +49,6 @@ use Psr\Log\NullLogger;
  */
 class ModuleConfiguration extends ModuleConfiguration_parent
 {
-    /**
-     * Stripe Connect onboarding middleware URL for test mode.
-     * Kept here rather than in StripeDefinitions to isolate admin-UI routing
-     * from the core payment definitions.
-     */
-    private const CONNECT_MIDDLEWARE_TEST_URL = 'https://stripe-middleware-test.oxid-esales.com/stripe-connect';
-
-    /**
-     * Stripe Connect onboarding middleware URL for live mode.
-     */
-    private const CONNECT_MIDDLEWARE_LIVE_URL = 'https://osm.oxid-esales.com/stripe-connect';
-
     private ?ModuleConfigurationServiceInterface $moduleConfig = null;
     private ?WebhookEndpointRegistrarInterface $webhookRegistrar = null;
     private ?LoggerInterface $webhookLogger = null;
@@ -199,23 +187,20 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     }
 
     /**
-     * Generate Stripe Connect URL for onboarding
+     * The "Connect with Stripe" button: the admin action that starts the onboarding for this shop and mode
+     * (StripeConnect::stripeStartOnBoarding, STRP-187). It issues the one-time ticket and leaves for the middleware
+     * only when pressed; &shp keeps it on this shop whatever the admin opens in another tab meanwhile.
      *
-     * @param string $sVarName
-     * @return string
+     * Relative on purpose: it resolves against the admin page it sits on, so it stays on the origin the admin session
+     * lives on. Config::getShopHomeUrl() is the frontend's index.php and getCurrentShopUrl() a subshop's own domain.
      */
     public function stripeGetConnectUrl(string $sVarName): string
     {
-        $sMode = $sVarName === 'sStripeTestToken' ? StripeDefinitions::MODE_TEST : StripeDefinitions::MODE_LIVE;
-        $redirectUrl = Registry::getConfig()->getShopUrl(0, true) . 'admin/index.php?cl=StripeConnect&fnc=stripeFinishOnBoarding';
-        $redirectUrl .= '&stoken=' . Registry::getSession()->getSessionChallengeToken();
-        $redirectUrl .= '&shop_param=' . $sMode;
-        $redirectUrl .= ShopParameter::always((int) Registry::getConfig()->getShopId());
+        $mode = $sVarName === 'sStripeTestToken' ? StripeDefinitions::MODE_TEST : StripeDefinitions::MODE_LIVE;
 
-        if ($sMode === StripeDefinitions::MODE_TEST) {
-            return self::CONNECT_MIDDLEWARE_TEST_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
-        }
-        return self::CONNECT_MIDDLEWARE_LIVE_URL . '?shop_redirect_url=' . rawurlencode($redirectUrl);
+        return 'index.php?cl=StripeConnect&fnc=stripeStartOnBoarding&mode=' . $mode
+            . '&stoken=' . Registry::getSession()->getSessionChallengeToken()
+            . ShopParameter::always((int) Registry::getConfig()->getShopId());
     }
 
     // -------------------------------------------------------------------------
