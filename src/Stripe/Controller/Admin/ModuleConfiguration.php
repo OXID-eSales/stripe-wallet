@@ -243,8 +243,12 @@ class ModuleConfiguration extends ModuleConfiguration_parent
             return '';
         }
         $session = Registry::getSession();
+        $sessionId = (string) $session->getId();
+        if ($sessionId === '') {
+            return '';
+        }
 
-        return '&' . $session->getForcedName() . '=' . rawurlencode((string) $session->getId());
+        return '&' . $session->getForcedName() . '=' . rawurlencode($sessionId);
     }
 
     // -------------------------------------------------------------------------

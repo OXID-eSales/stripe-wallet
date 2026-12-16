@@ -88,6 +88,21 @@ final class ModuleConfigurationConnectUrlTest extends TestCase
         self::assertStringEndsWith('&shp=3', $redirect);
     }
 
+    public function testNoSessionMeansNoSessionParameter(): void
+    {
+        $session = $this->createMock(Session::class);
+        $session->method('getSessionChallengeToken')->willReturn('tok_test');
+        $session->method('getForcedName')->willReturn('force_sid');
+        $session->method('getId')->willReturn('');
+        Registry::set(Session::class, $session);
+        $this->shop(3, self::OWN_DOMAIN);
+
+        $redirect = $this->redirectOf((new ModuleConfiguration())->stripeGetConnectUrl('sStripeTestToken'));
+
+        self::assertStringNotContainsString('force_', $redirect);
+        self::assertStringEndsWith('&shp=3', $redirect);
+    }
+
     public function testTestModeUsesTheTestMiddleware(): void
     {
         $this->shop(3, self::OWN_DOMAIN);
