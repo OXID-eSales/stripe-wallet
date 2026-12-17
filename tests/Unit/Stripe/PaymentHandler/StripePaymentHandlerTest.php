@@ -62,7 +62,7 @@ class StripePaymentHandlerTest extends TestCase
             languageResolver: $this->createStub(\OxidEsales\Payments\Stripe\Service\LanguageResolverInterface::class),
             iframeSettings: $iframeSettings,
             inFlightGuard: $this->createStub(\OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard::class),
-            customerResolver: $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false]])
+            customerResolver: $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false, 'email' => null]])
         );
     }
 

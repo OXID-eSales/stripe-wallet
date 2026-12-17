@@ -24,4 +24,11 @@ interface StripeCustomerAdapterInterface
     public function createStripeCustomer(array $params): StripeCustomerDto;
 
     public function retrieveStripeCustomer(string $customerId): StripeCustomerDto;
+
+    /**
+     * @param array<string, mixed> $params
+     *
+     * @since STRP-188 (e-mail prefill)
+     */
+    public function updateStripeCustomer(string $customerId, array $params): StripeCustomerDto;
 }

@@ -17,6 +17,7 @@ use OxidEsales\PaymentBase\Repository\PaymentCustomerAlreadyExistsException;
 use OxidEsales\PaymentBase\Repository\PaymentCustomerRepositoryInterface;
 use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
 use OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface;
+use OxidEsales\Payments\Stripe\Adapter\Dto\StripeCustomerDto;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -26,6 +27,9 @@ use Psr\Log\LoggerInterface;
  * StripeCustomerScope; payment-base stores it per user, provider and scope). Switching test <-> live or running
  * subshops on other accounts resolves another scope's row, never overwrites one - the saved cards of every scope stay
  * reachable. A row written before scoping is adopted lazily, once Stripe confirms its customer in the current scope.
+ *
+ * STRP-188 (e-mail prefill): Stripe Checkout prefills the e-mail of the customer object. A reused customer whose e-mail
+ * differs from the one the user has in the shop now gets the shop's e-mail first; a failed update only logs.
  *
  * @since 2.0.0
  */
@@ -53,10 +57,15 @@ class StripeCustomerService implements StripeCustomerServiceInterface
 
         $scoped = $this->customerRepository->findByUserId($userId, StripeDefinitions::PROVIDER, $scope);
         $scopedId = $scoped?->getPaymentCustomerId();
-        if ($scopedId !== null && $scopedId !== '' && $this->stripeCustomerExists($scopedId)) {
-            $this->logger->debug('Reusing existing Stripe Customer', ['userId' => $userId, 'customerId' => $scopedId]);
+        $existing = $scopedId !== null && $scopedId !== '' ? $this->existingCustomer($scopedId) : null;
+        if ($existing !== null) {
+            $this->logger->debug(
+                'Reusing existing Stripe Customer',
+                ['userId' => $userId, 'customerId' => $existing->id]
+            );
+            $this->keepEmailCurrent($existing, $email);
 
-            return $scopedId;
+            return $existing->id;
         }
         if ($scoped === null) {
             $adopted = $this->adoptExisting($userId, $scope);
@@ -112,7 +121,7 @@ class StripeCustomerService implements StripeCustomerServiceInterface
             $preScoping === null
             || $customerId === null
             || $customerId === ''
-            || !$this->stripeCustomerExists($customerId)
+            || $this->existingCustomer($customerId) === null
         ) {
             // A customer unknown here may belong to the other mode or account: the row is left for that scope.
             return null;
@@ -157,6 +166,27 @@ class StripeCustomerService implements StripeCustomerServiceInterface
         return $winner;
     }
 
+    /**
+     * The checkout continues with the customer either way: a failed update leaves the old prefill, never no payment.
+     */
+    private function keepEmailCurrent(StripeCustomerDto $customer, string $email): void
+    {
+        $current = $this->sanitizer->sanitize($email, 320);
+        if ($current === '' || strcasecmp(trim((string) $customer->email), $current) === 0) {
+            return;
+        }
+
+        try {
+            $this->adapterFactory->getStripeAdapter()->updateStripeCustomer($customer->id, ['email' => $current]);
+            $this->logger->info('Stripe Customer e-mail updated to the shop e-mail', ['customerId' => $customer->id]);
+        } catch (PaymentAdapterException $e) {
+            $this->logger->warning('Could not update the Stripe Customer e-mail; the prefill keeps the old one', [
+                'customerId' => $customer->id,
+                'errorCode' => $e->getErrorCode(),
+            ]);
+        }
+    }
+
     private function createStripeCustomer(string $userId, string $email, string $name): string
     {
         $stripeCustomer = $this->adapterFactory->getStripeAdapter()->createStripeCustomer([
@@ -180,15 +210,13 @@ class StripeCustomerService implements StripeCustomerServiceInterface
      * Anything that is not a definitive 404 is rethrown, so checkout fails
      * loudly and retryably instead of mutating durable state on a guess.
      */
-    private function stripeCustomerExists(string $customerId): bool
+    private function existingCustomer(string $customerId): ?StripeCustomerDto
     {
         try {
-            $this->adapterFactory->getStripeAdapter()->retrieveStripeCustomer($customerId);
-
-            return true;
+            return $this->adapterFactory->getStripeAdapter()->retrieveStripeCustomer($customerId);
         } catch (PaymentAdapterException $e) {
             if ($e->getErrorCode() === self::STRIPE_ERROR_RESOURCE_MISSING) {
-                return false;
+                return null;
             }
 
             $this->logger->error('Could not verify the Stripe Customer; refusing to assume it is gone', [

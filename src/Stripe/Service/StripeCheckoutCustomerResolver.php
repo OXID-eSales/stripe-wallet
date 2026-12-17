@@ -16,21 +16,24 @@ use Throwable;
 /**
  * STRP-188 / STRP-189: the one customer rule of every Stripe Checkout Session.
  *
- * - "Saved cards" ON and a registered customer (an OXID guest account has no password): the session gets the
- *   customer and offers saving, reusing and removing cards.
- * - "Send customer email address to Stripe" ON: the session gets the customer for the e-mail prefill, for any user,
- *   as it always did - but never saved cards for a guest.
- * - Otherwise: no customer.
+ * - A registered customer (an OXID guest account has no password) with "Saved cards" or "Send customer email address
+ *   to Stripe" ON: the session gets the Stripe customer, whose e-mail Checkout prefills (kept equal to the shop
+ *   e-mail by StripeCustomerService); with "Saved cards" it also offers saving, reusing and removing cards.
+ * - A guest with "Send customer email address to Stripe" ON: the e-mail only (`customer_email`), no Stripe customer -
+ *   nothing a card could be saved on (STRP-190).
+ * - Otherwise: neither.
+ *
+ * `email` is the shop e-mail (`oxusername`) the session is made for, null when the session carries none.
  *
  * The user is the one the caller read from its own server-side context; nothing in a request can name a user or a
  * customer. A failure to resolve the customer never stops the checkout: it continues without a customer and without
- * saved cards.
+ * saved cards, with the e-mail prefill when that setting is on.
  *
  * @since STRP-189
  */
 final class StripeCheckoutCustomerResolver implements StripeCheckoutCustomerResolverInterface
 {
-    private const NONE = ['customerId' => null, 'savedCards' => false];
+    private const NONE = ['customerId' => null, 'savedCards' => false, 'email' => null];
 
     public function __construct(
         private readonly ModuleConfigurationServiceInterface $config,
@@ -44,17 +47,17 @@ final class StripeCheckoutCustomerResolver implements StripeCheckoutCustomerReso
     {
         $savedCards = $this->config->areSavedCardsEnabled();
         $emailPrefill = $this->config->shouldProvideCustomerEmail();
-        if ((!$savedCards && !$emailPrefill) || $user === null || $userId === '') {
+        if ($user === null || (!$savedCards && !$emailPrefill) || $userId === '') {
             return self::NONE;
         }
-
         $email = $this->field($user, 'oxusername');
         if ($email === '') {
             return self::NONE;
         }
-        $offerSavedCards = $savedCards && $this->field($user, 'oxpassword') !== '';
-        if (!$offerSavedCards && !$emailPrefill) {
-            return self::NONE;
+
+        $prefillOnly = ['customerId' => null, 'savedCards' => false, 'email' => $emailPrefill ? $email : null];
+        if ($this->field($user, 'oxpassword') === '') {
+            return $prefillOnly;
         }
 
         try {
@@ -69,10 +72,10 @@ final class StripeCheckoutCustomerResolver implements StripeCheckoutCustomerReso
                 'throwable' => $this->throwableSummary->fromThrowable($e),
             ]);
 
-            return self::NONE;
+            return $prefillOnly;
         }
 
-        return ['customerId' => $customerId, 'savedCards' => $offerSavedCards];
+        return ['customerId' => $customerId, 'savedCards' => $savedCards, 'email' => $email];
     }
 
     private function field(object $user, string $name): string

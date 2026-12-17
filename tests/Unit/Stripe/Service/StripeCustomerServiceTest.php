@@ -88,6 +88,54 @@ class StripeCustomerServiceTest extends TestCase
         $this->assertSame('cus_existing_123', $result);
     }
 
+    /**
+     * STRP-188 (prefill): Stripe Checkout prefills the e-mail of the customer object, which was set only when the
+     * customer was created. A customer who changed the e-mail in the shop gets the current one into Stripe first.
+     */
+    public function testAReusedCustomerGetsTheShopsCurrentEmail(): void
+    {
+        $this->customerRepo->method('findByUserId')->willReturn($this->createExistingCustomer('cus_existing_123'));
+        $this->adapter->method('retrieveStripeCustomer')
+            ->willReturn(new StripeCustomerDto(id: 'cus_existing_123', email: 'old@example.com', metadata: []));
+
+        $this->adapter->expects($this->once())->method('updateStripeCustomer')
+            ->with('cus_existing_123', ['email' => 'new@example.com'])
+            ->willReturn(new StripeCustomerDto(id: 'cus_existing_123', email: 'new@example.com', metadata: []));
+
+        self::assertSame(
+            'cus_existing_123',
+            $this->service->resolveStripeCustomerId('user_abc', 'new@example.com', 'Test User')
+        );
+    }
+
+    public function testAReusedCustomerWithTheSameEmailIsNotUpdated(): void
+    {
+        $this->customerRepo->method('findByUserId')->willReturn($this->createExistingCustomer('cus_existing_123'));
+        $this->adapter->method('retrieveStripeCustomer')
+            ->willReturn(new StripeCustomerDto(id: 'cus_existing_123', email: 'Anna@Example.com', metadata: []));
+
+        $this->adapter->expects($this->never())->method('updateStripeCustomer');
+
+        $this->service->resolveStripeCustomerId('user_abc', 'anna@example.com', 'Test User');
+    }
+
+    public function testAFailedEmailUpdateDoesNotStopTheCheckout(): void
+    {
+        $this->customerRepo->method('findByUserId')->willReturn($this->createExistingCustomer('cus_existing_123'));
+        $this->adapter->method('retrieveStripeCustomer')
+            ->willReturn(new StripeCustomerDto(id: 'cus_existing_123', email: 'old@example.com', metadata: []));
+        $this->adapter->method('updateStripeCustomer')->willThrowException(new PaymentAdapterException(
+            providerName: 'stripe',
+            errorCode: 'rate_limit',
+            message: 'Too many requests'
+        ));
+
+        self::assertSame(
+            'cus_existing_123',
+            $this->service->resolveStripeCustomerId('user_abc', 'new@example.com', 'Test User')
+        );
+    }
+
     public function testCreatesNewCustomerWhenExistingIsStale(): void
     {
         $existing = $this->createExistingCustomer('cus_stale_123');

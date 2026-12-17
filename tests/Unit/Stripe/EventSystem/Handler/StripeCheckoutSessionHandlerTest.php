@@ -490,6 +490,7 @@ class StripeCheckoutSessionHandlerTest extends TestCase
                     'oxusername' => 'john@example.com',
                     'oxfname' => 'John',
                     'oxlname' => 'Doe',
+                    'oxpassword' => 'hash',
                     default => null,
                 };
             }
@@ -610,15 +611,21 @@ class StripeCheckoutSessionHandlerTest extends TestCase
         $this->assertFalse($savedCards);
     }
 
-    public function testAGuestWithTheEmailSettingKeepsTheEmailPrefillButNoSavedCards(): void
+    /**
+     * STRP-188 / STRP-190: the guest's e-mail is prefilled without a Stripe customer - nothing a card could be saved on.
+     */
+    public function testAGuestWithTheEmailSettingGetsThePrefillButNoStripeCustomer(): void
     {
         $this->config = $this->savedCardsConfig(savedCards: true, emailPrefill: true);
-        $this->customerService->method('resolveStripeCustomerId')->willReturn('cus_guest');
+        $this->customerService->expects($this->never())->method('resolveStripeCustomerId');
 
-        [$customerId, $savedCards] = $this->sessionArgumentsFor($this->userContext('user_guest', 'guest@example.com', ''));
+        [$customerId, $savedCards, $email] = $this->sessionArgumentsFor(
+            $this->userContext('user_guest', 'guest@example.com', '')
+        );
 
-        $this->assertSame('cus_guest', $customerId);
+        $this->assertNull($customerId);
         $this->assertFalse($savedCards);
+        $this->assertSame('guest@example.com', $email);
     }
 
     public function testTheEmailSettingAloneOffersNoSavedCards(): void
@@ -681,11 +688,11 @@ class StripeCheckoutSessionHandlerTest extends TestCase
      */
     private function sessionArgumentsFor(\OxidEsales\PaymentBase\EventSystem\Event\EventContext $context): array
     {
-        $captured = [null, false];
+        $captured = [null, false, null];
         $this->checkoutSessionService->expects($this->once())->method('createSession')
             ->willReturnCallback(function () use (&$captured) {
                 $args = func_get_args();
-                $captured = [$args[8] ?? null, $args[10] ?? false];
+                $captured = [$args[8] ?? null, $args[10] ?? false, $args[11] ?? null];
 
                 return CheckoutSessionResult::success('cs_test', 'https://checkout.stripe.com/pay/cs_test');
             });

@@ -162,6 +162,16 @@ class StripeAdapter implements StripeAdapterInterface
         }
     }
 
+    public function updateStripeCustomer(string $customerId, array $params): StripeCustomerDto
+    {
+        try {
+            $raw = $this->stripeClient->customers->update($customerId, $params);
+            return StripeObjectMapper::fromCustomer($raw);
+        } catch (ApiErrorException $e) {
+            throw StripeExceptionConverter::convert($e);
+        }
+    }
+
     // ==========================================
     // PRIVATE HELPER METHODS
     // ==========================================

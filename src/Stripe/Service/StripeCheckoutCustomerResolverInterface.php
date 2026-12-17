@@ -21,7 +21,8 @@ interface StripeCheckoutCustomerResolverInterface
      * @param object|null $user   the shop user of the SERVER-side session or checkout context (never request data)
      * @param string      $userId that user's id; '' when there is none
      *
-     * @return array{customerId: ?string, savedCards: bool}
+     * @return array{customerId: ?string, savedCards: bool, email: ?string} `email`: the shop e-mail the session
+     *         prefills - through the customer when there is one, else as `customer_email` (guests)
      */
     public function resolve(?object $user, string $userId): array;
 }

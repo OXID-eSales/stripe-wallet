@@ -446,6 +446,17 @@
       this._offBasketSettled = opc.onBasketSettled(function (data) {
         self._scheduleSheetRebuild(data);
       });
+
+      // STRP-188 (e-mail prefill): the sheet prefills the shopper's e-mail, so a new identity (a guest who restarted
+      // with another address) rebuilds it the same way a new amount does - the server then makes a new session for
+      // the new e-mail instead of handing back the old one. No sheet yet: its first mount reads the current e-mail.
+      if (typeof opc.onIdentityChanged === 'function') {
+        this._offIdentityChanged = opc.onIdentityChanged(function (data) {
+          if (!self._embedded) return;
+          sdbg('[StripeCheckoutFooter] the shopper changed — rebuilding the sheet for the new e-mail');
+          self._scheduleSheetRebuild(data);
+        });
+      }
     }
 
     /**
@@ -729,6 +740,10 @@
       if (typeof this._offBasketSettled === 'function') {
         this._offBasketSettled();
         this._offBasketSettled = null;
+      }
+      if (typeof this._offIdentityChanged === 'function') {
+        this._offIdentityChanged();
+        this._offIdentityChanged = null;
       }
       if (typeof this._offBasketPending === 'function') {
         this._offBasketPending();
