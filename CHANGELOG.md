@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [v3.5.0-rc10 - 2026-12-17]
 
 ### Changed
 - **"Send customer email address to Stripe" is on by default (STRP-188).** Stripe Checkout gets the e-mail address the
@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   e-mail differs from the shop login (`oxusername`) is updated first (a failed update only logs). A Checkout Session
   remembers the e-mail it was made for (`email_fingerprint` in its metadata, a hash): OPC / headless reuse a session
   in flight only while the e-mail is unchanged, and the one-page checkout's embedded sheet is rebuilt when the
-  shopper changes (needs one-page-checkout with `onIdentityChanged`; older versions simply keep the sheet).
+  shopper changes (needs one-page-checkout v1.6.342 with `onIdentityChanged`; older versions simply keep the sheet).
 
 ### After the update
 - The default applies to new installations. An existing shop keeps its stored value: switch the setting on in the
