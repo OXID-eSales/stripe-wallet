@@ -89,6 +89,10 @@
                     {% endif %}
                 </span>
                 <br/>
+                {% if oView.stripeHoldsAnotherShopsWebhook() %}
+                    <span class="smc-status-muted">{{ translate({ ident: "STRIPE_WEBHOOK_HELD_BY_ANOTHER_SHOP" }) }}</span>
+                    <br/>
+                {% endif %}
                 {% if not oView.stripeIsPlatformKeyConfigured() %}
                     <span class="smc-status-muted">{{ translate({ ident: "STRIPE_WEBHOOK_PLATFORM_KEY_MISSING" }) }}</span>
                     <br/>

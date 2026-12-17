@@ -27,4 +27,19 @@ class WebhookUrlOwnership
         return $endpointUrl === $shopWebhookUrl
             || $endpointUrl . self::DEFAULT_SHOP_PARAMETER === $shopWebhookUrl;
     }
+
+    /**
+     * STRP-187: whether the endpoint a shop holds was registered for this shop. A subshop that inherited another
+     * shop's settings holds an id and a secret, but Stripe sends that endpoint's events to the other shop. Without a
+     * registered URL there is nothing to judge by, and the held endpoint counts as the shop's. The settings form
+     * may have stored the URL HTML-escaped.
+     */
+    public function isThisShopsEndpoint(string $registeredUrl, string $shopWebhookUrl): bool
+    {
+        if ($registeredUrl === '') {
+            return true;
+        }
+
+        return $this->owns(html_entity_decode($registeredUrl, ENT_QUOTES | ENT_HTML5), $shopWebhookUrl);
+    }
 }

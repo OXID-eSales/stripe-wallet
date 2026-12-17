@@ -48,4 +48,25 @@ final class WebhookUrlOwnershipTest extends TestCase
     {
         self::assertFalse((new WebhookUrlOwnership())->owns(self::LEGACY, self::LEGACY . '&shp=10'));
     }
+
+    public function testIsThisShopsEndpoint_WhenNoRegisteredUrlIsKnown_ReturnsTrue(): void
+    {
+        // Nothing to judge by: a shop configured before the registered URL was kept.
+        self::assertTrue((new WebhookUrlOwnership())->isThisShopsEndpoint('', self::LEGACY . '&shp=4'));
+    }
+
+    public function testIsThisShopsEndpoint_WhenRegisteredForAnotherShop_ReturnsFalse(): void
+    {
+        // STRP-187: a subshop that inherited shop 1's webhook settings holds shop 1's endpoint.
+        self::assertFalse((new WebhookUrlOwnership())->isThisShopsEndpoint(
+            self::LEGACY . '&shp=1',
+            'https://electronics.example.com/index.php?cl=StripeWebhookController&shp=4'
+        ));
+    }
+
+    public function testIsThisShopsEndpoint_WhenRegisteredUrlWasHtmlEscaped_JudgesTheUrl(): void
+    {
+        self::assertTrue((new WebhookUrlOwnership())->isThisShopsEndpoint(self::LEGACY . '&amp;shp=3', self::LEGACY . '&shp=3'));
+        self::assertFalse((new WebhookUrlOwnership())->isThisShopsEndpoint(self::LEGACY . '&amp;shp=2', self::LEGACY . '&shp=1'));
+    }
 }

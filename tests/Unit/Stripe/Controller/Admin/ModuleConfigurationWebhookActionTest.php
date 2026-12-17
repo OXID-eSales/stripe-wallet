@@ -106,6 +106,11 @@ final class ModuleConfigurationWebhookActionTest extends TestCase
         $this->assertSame('whsec_abc', $stored['sStripeWebhookEndpointSecretTest'] ?? null);
         $this->assertSame(
             'https://shop.example.com/index.php?cl=StripeWebhookController',
+            $stored['sStripeWebhookEndpointUrlTest'] ?? null,
+            'STRP-187: the URL the endpoint was registered for is kept per mode'
+        );
+        $this->assertSame(
+            'https://shop.example.com/index.php?cl=StripeWebhookController',
             $controller->getSavedModuleSetting('sStripeWebhookEndpoint')
         );
         $this->assertNull(
@@ -248,6 +253,8 @@ final class ModuleConfigurationWebhookActionTest extends TestCase
         $this->moduleConfig->method('getMode')->willReturn('test');
         $this->moduleConfig->method('getWebhookEndpoint')
             ->willReturn('https://shop.example.com/index.php?cl=StripeWebhookController');
+        $this->moduleConfig->method('getWebhookUrl')
+            ->willReturn('https://shop.example.com/index.php?cl=StripeWebhookController');
         $this->moduleConfig->method('getWebhookSecret')->willReturn('whsec_legacy');
 
         $stored = [];
@@ -278,6 +285,58 @@ final class ModuleConfigurationWebhookActionTest extends TestCase
         $controller = $this->createControllerWithOxConfigStore($stored);
 
         $this->assertFalse($controller->stripeIsWebhookConfigured());
+    }
+
+    public function testStripeIsWebhookConfigured_WhenTheHeldEndpointWasRegisteredForAnotherShop_ReturnsFalse(): void
+    {
+        // STRP-187: a subshop that inherited shop 1's settings holds shop 1's endpoint id, secret and URL; Stripe
+        // sends that endpoint's events to shop 1, so this shop has no webhook.
+        $this->moduleConfig->method('getMode')->willReturn('test');
+        $this->moduleConfig->method('getWebhookUrl')
+            ->willReturn('https://electronics.example.com/index.php?cl=StripeWebhookController&shp=4');
+        $this->moduleConfig->method('getWebhookEndpoint')->willReturn('');
+
+        $stored = [
+            'sStripeWebhookEndpointIdTest' => 'we_shop1',
+            'sStripeWebhookEndpointUrlTest' => 'https://shop.example.com/index.php?cl=StripeWebhookController&shp=1',
+        ];
+        $controller = $this->createControllerWithOxConfigStore($stored);
+
+        $this->assertFalse($controller->stripeIsWebhookConfigured());
+        $this->assertTrue($controller->stripeHoldsAnotherShopsWebhook());
+    }
+
+    public function testStripeIsWebhookConfigured_WithoutAPerModeUrl_JudgesTheUrlTheSettingsFormShows(): void
+    {
+        // Settings from before the per-mode URL: the form's URL is the one the endpoint was registered for.
+        $this->moduleConfig->method('getMode')->willReturn('test');
+        $this->moduleConfig->method('getWebhookUrl')
+            ->willReturn('https://electronics.example.com/index.php?cl=StripeWebhookController&shp=4');
+        $this->moduleConfig->method('getWebhookEndpoint')
+            ->willReturn('https://shop.example.com/index.php?cl=StripeWebhookController&shp=1');
+        $this->moduleConfig->method('getWebhookSecret')->willReturn('whsec_shop1');
+
+        $stored = ['sStripeWebhookEndpointIdTest' => 'we_shop1'];
+        $controller = $this->createControllerWithOxConfigStore($stored);
+
+        $this->assertFalse($controller->stripeIsWebhookConfigured());
+        $this->assertTrue($controller->stripeHoldsAnotherShopsWebhook());
+    }
+
+    public function testStripeHoldsAnotherShopsWebhook_WhenTheEndpointIsThisShops_ReturnsFalse(): void
+    {
+        $this->moduleConfig->method('getMode')->willReturn('test');
+        $this->moduleConfig->method('getWebhookUrl')
+            ->willReturn('https://shop.example.com/index.php?cl=StripeWebhookController&shp=3');
+
+        $stored = [
+            'sStripeWebhookEndpointIdTest' => 'we_shop3',
+            'sStripeWebhookEndpointUrlTest' => 'https://shop.example.com/index.php?cl=StripeWebhookController&shp=3',
+        ];
+        $controller = $this->createControllerWithOxConfigStore($stored);
+
+        $this->assertTrue($controller->stripeIsWebhookConfigured());
+        $this->assertFalse($controller->stripeHoldsAnotherShopsWebhook());
     }
 
     public function testStripeIsPlatformKeyConfiguredReturnsTrueWhenPlatformKeyNonEmpty(): void
@@ -347,6 +406,8 @@ final class ModuleConfigurationWebhookActionTest extends TestCase
         $this->assertSame('', $stored['sStripeWebhookEndpointSecretTest']);
         $this->assertSame('', $stored['sStripeWebhookEndpointIdLive']);
         $this->assertSame('', $stored['sStripeWebhookEndpointSecretLive']);
+        $this->assertSame('', $stored['sStripeWebhookEndpointUrlTest']);
+        $this->assertSame('', $stored['sStripeWebhookEndpointUrlLive']);
         $this->assertSame('', $controller->getSavedModuleSetting('sStripeWebhookEndpoint'));
         $this->assertNull($controller->getSavedModuleSetting('sStripeWebhookEndpointSecret'));
     }

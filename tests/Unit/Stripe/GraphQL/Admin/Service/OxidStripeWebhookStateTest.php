@@ -38,6 +38,25 @@ final class OxidStripeWebhookStateTest extends TestCase
         self::assertFalse($this->state()->hasSecret('live'));
     }
 
+    public function testRegisteredUrl_IsPerMode(): void
+    {
+        $this->vars->values = [
+            'sStripeWebhookEndpointUrlTest' => 'https://shop.example/test&shp=1',
+            'sStripeWebhookEndpointUrlLive' => 'https://shop.example/live&shp=1',
+            'sStripeWebhookEndpoint' => 'https://shop.example/legacy',
+        ];
+
+        self::assertSame('https://shop.example/test&shp=1', $this->state()->registeredUrl('test'));
+        self::assertSame('https://shop.example/live&shp=1', $this->state()->registeredUrl('live'));
+    }
+
+    public function testRegisteredUrl_WithoutAPerModeUrl_IsTheUrlTheSettingsFormShows(): void
+    {
+        $this->vars->values = ['sStripeWebhookEndpoint' => 'https://shop.example/legacy&shp=1'];
+
+        self::assertSame('https://shop.example/legacy&shp=1', $this->state()->registeredUrl('test'));
+    }
+
     private function state(): OxidStripeWebhookState
     {
         return new OxidStripeWebhookState($this->vars);

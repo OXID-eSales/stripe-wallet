@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- **A subshop that holds another shop's webhook is shown as not configured (STRP-187).** A subshop that inherited the
+  settings of the shop it was made from holds that shop's endpoint id and signing secret; Stripe sends that endpoint's
+  events to the other shop, which ignores them as not its own. The module settings (and the admin API's
+  `adminStripeWebhookStatus`) now judge the endpoint by the URL it was registered for: one that names another shop
+  reads "Not configured", with a hint to press "Create webhooks". "Create webhooks" keeps the registered URL per mode
+  (`sStripeWebhookEndpointUrlTest/Live`), "Clear all webhooks" removes it; shops configured earlier are judged by the
+  URL the settings form shows.
+
 ## [v3.5.0-rc10 - 2026-12-17]
 
 ### Changed

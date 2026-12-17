@@ -31,6 +31,15 @@ final class WebhookEndpointKeys
         return $mode === StripeDefinitions::MODE_LIVE ? 'sStripeWebhookEndpointIdLive' : 'sStripeWebhookEndpointIdTest';
     }
 
+    /**
+     * STRP-187: the URL the endpoint was registered for. A subshop that inherited another shop's settings holds that
+     * shop's endpoint id and secret; this URL tells it so (see WebhookUrlOwnership::isThisShopsEndpoint()).
+     */
+    public static function endpointUrl(string $mode): string
+    {
+        return $mode === StripeDefinitions::MODE_LIVE ? 'sStripeWebhookEndpointUrlLive' : 'sStripeWebhookEndpointUrlTest';
+    }
+
     public static function secret(string $mode): string
     {
         return $mode === StripeDefinitions::MODE_LIVE
