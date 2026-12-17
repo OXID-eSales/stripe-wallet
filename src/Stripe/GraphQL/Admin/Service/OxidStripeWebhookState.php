@@ -27,6 +27,13 @@ final class OxidStripeWebhookState implements StripeWebhookStateInterface
         return $this->vars->read(WebhookEndpointKeys::endpointId($mode));
     }
 
+    public function registeredUrl(string $mode): string
+    {
+        $url = $this->vars->read(WebhookEndpointKeys::endpointUrl($mode));
+
+        return $url !== '' ? $url : $this->vars->read(WebhookEndpointKeys::LEGACY_URL);
+    }
+
     public function hasSecret(string $mode): bool
     {
         return $this->vars->read(WebhookEndpointKeys::secret($mode)) !== '';

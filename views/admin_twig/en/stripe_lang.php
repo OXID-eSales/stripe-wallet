@@ -103,6 +103,7 @@ $aLang = array(
     'STRIPE_WEBHOOK_PLATFORM_KEY_MISSING'               => 'Paste your platform secret key in Module Configuration first (sStripeTestKey / sStripeLiveKey).',
     'STRIPE_WEBHOOK_API_KEY_MISSING'                    => 'Paste your Stripe secret key (sStripeTestToken / sStripeLiveToken) in Module Configuration first.',
     'STRIPE_WEBHOOK_NOT_CONFIGURED'                     => 'Not configured',
+    'STRIPE_WEBHOOK_HELD_BY_ANOTHER_SHOP'               => 'The webhook stored here was created for another shop, so Stripe sends its events there. Press "Create webhooks" to create this shop\'s own.',
     'STRIPE_WEBHOOK_CLEAR_ALL_BUTTON'                   => 'Clear all webhooks',
     'STRIPE_WEBHOOK_CLEAR_ALL_CONFIRM'                  => 'This will delete the webhook endpoints registered for this shop on your Stripe platform account. Continue?',
     'STRIPE_WEBHOOK_CLEAR_ALL_ERROR'                    => 'Failed to clear webhooks.',

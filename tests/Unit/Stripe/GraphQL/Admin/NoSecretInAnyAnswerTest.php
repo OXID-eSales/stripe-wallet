@@ -19,6 +19,7 @@ use OxidEsales\Payments\Stripe\Service\ConfigurationValidator;
 use OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface;
 use OxidEsales\Payments\Stripe\Tests\Unit\Stripe\GraphQL\Admin\Support\InMemoryConfVars;
 use OxidEsales\Payments\Stripe\Tests\Unit\Stripe\GraphQL\Admin\Support\InMemoryModuleSettings;
+use OxidEsales\Payments\Stripe\Service\WebhookUrlOwnership;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use TheCodingMachine\GraphQLite\Annotations\Field;
@@ -86,7 +87,7 @@ final class NoSecretInAnyAnswerTest extends TestCase
 
     private function webhookController(): StripeAdminWebhookController
     {
-        return new StripeAdminWebhookController(new StripeWebhookAdministrator($this->settings(), $this->state()));
+        return new StripeAdminWebhookController(new StripeWebhookAdministrator($this->settings(), $this->state(), new WebhookUrlOwnership()));
     }
 
     /**

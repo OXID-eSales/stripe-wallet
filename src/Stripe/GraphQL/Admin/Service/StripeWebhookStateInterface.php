@@ -22,4 +22,9 @@ interface StripeWebhookStateInterface
      * including its refusal of the legacy mode-agnostic secret once the other mode has its own).
      */
     public function hasSecret(string $mode): bool;
+
+    /**
+     * The URL the held endpoint was registered for (STRP-187); without a per-mode one, the URL the settings form shows.
+     */
+    public function registeredUrl(string $mode): string;
 }

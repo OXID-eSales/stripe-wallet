@@ -24,6 +24,7 @@ use OxidEsales\Payments\Stripe\Service\ModuleConfigurationServiceInterface;
 use OxidEsales\Payments\Stripe\Service\ShopStripeAccountInterface;
 use OxidEsales\Payments\Stripe\Service\WebhookEndpointRegistrarInterface;
 use OxidEsales\Payments\Stripe\Service\WebhookEndpointRegistrationResult;
+use OxidEsales\Payments\Stripe\Service\WebhookUrlOwnership;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -313,6 +314,7 @@ class ModuleConfiguration extends ModuleConfiguration_parent
         foreach ([StripeDefinitions::MODE_TEST, StripeDefinitions::MODE_LIVE] as $mode) {
             $this->saveOxConfigVar(WebhookEndpointKeys::endpointId($mode), '');
             $this->saveOxConfigVar(WebhookEndpointKeys::secret($mode), '');
+            $this->saveOxConfigVar(WebhookEndpointKeys::endpointUrl($mode), '');
         }
         $this->saveModuleSetting(WebhookEndpointKeys::LEGACY_URL, '');
     }
@@ -330,13 +332,30 @@ class ModuleConfiguration extends ModuleConfiguration_parent
      */
     public function stripeIsWebhookConfigured(): bool
     {
+        if ($this->stripeHoldsAnotherShopsWebhook()) {
+            return false;
+        }
+
         $config     = $this->getModuleConfig();
-        $mode       = $config->getMode();
-        $endpointId = $this->readOxConfigVar(WebhookEndpointKeys::endpointId($mode));
+        $endpointId = $this->readOxConfigVar(WebhookEndpointKeys::endpointId($config->getMode()));
         if ($endpointId !== null) {
             return true;
         }
         return $config->getWebhookEndpoint() !== '' && $config->getWebhookSecret() !== '';
+    }
+
+    /**
+     * STRP-187: the endpoint this shop holds was registered for another shop - a subshop that inherited the settings
+     * of the shop it was made from. Stripe sends that endpoint's events to the other shop; "Create webhooks" gives
+     * this shop its own.
+     */
+    public function stripeHoldsAnotherShopsWebhook(): bool
+    {
+        $config     = $this->getModuleConfig();
+        $registered = $this->readOxConfigVar(WebhookEndpointKeys::endpointUrl($config->getMode()))
+            ?? $config->getWebhookEndpoint();
+
+        return !(new WebhookUrlOwnership())->isThisShopsEndpoint($registered, $config->getWebhookUrl());
     }
 
     /**
@@ -377,6 +396,7 @@ class ModuleConfiguration extends ModuleConfiguration_parent
     ): void {
         // Per-mode tracking in oxconfig: internal state, never surfaced in the form.
         $this->saveOxConfigVar(WebhookEndpointKeys::endpointId($mode), $result->endpointId);
+        $this->saveOxConfigVar(WebhookEndpointKeys::endpointUrl($mode), $webhookUrl);
         if ($result->secret !== null) {
             $this->saveOxConfigVar(WebhookEndpointKeys::secret($mode), $result->secret);
         }

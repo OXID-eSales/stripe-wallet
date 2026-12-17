@@ -77,6 +77,7 @@ services:
     arguments:
       - '@OxidEsales\Payments\Stripe\GraphQL\Admin\Service\StripeAdminSettingsInterface'
       - '@OxidEsales\Payments\Stripe\GraphQL\Admin\Service\StripeWebhookStateInterface'
+      - '@OxidEsales\Payments\Stripe\Service\WebhookUrlOwnership'
 
   OxidEsales\Payments\Stripe\GraphQL\Admin\Service\OrderPaymentIntentIdReaderInterface:
     class: OxidEsales\Payments\Stripe\GraphQL\Admin\Service\DbalOrderPaymentIntentIdReader
