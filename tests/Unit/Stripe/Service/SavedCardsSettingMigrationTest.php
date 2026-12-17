@@ -36,11 +36,42 @@ final class SavedCardsSettingMigrationTest extends TestCase
 
     public function testAShopWithTheEmailSettingOnKeepsOfferingSavedCards(): void
     {
-        $this->settings->values = ['blStripeProvideCustomerEmailAddress' => true, 'blStripeSavedCards' => false];
+        $this->settings->values = [
+            'blStripeProvideCustomerEmailAddress' => true,
+            'blStripeSavedCards' => false,
+            'sStripeLiveToken' => 'sk_live_configured',
+        ];
 
         $this->migration()->migrate();
 
         self::assertTrue($this->settings->getBoolean('blStripeSavedCards', 'x'));
+        self::assertSame('1', $this->vars->read(SavedCardsSettingMigration::MARKER));
+    }
+
+    public function testAShopWithOnlyATestKeyAlsoKeepsOfferingSavedCards(): void
+    {
+        $this->settings->values = [
+            'blStripeProvideCustomerEmailAddress' => true,
+            'blStripeSavedCards' => false,
+            'sStripeTestToken' => 'sk_test_configured',
+        ];
+
+        $this->migration()->migrate();
+
+        self::assertTrue($this->settings->getBoolean('blStripeSavedCards', 'x'));
+    }
+
+    /**
+     * The e-mail setting is on by default since STRP-188 (prefill): a fresh install has it on without the merchant
+     * ever offering "save card", so its first activation (no Stripe key yet) must not switch saved cards on.
+     */
+    public function testAFreshInstallWithoutAStripeKeyGetsNoSavedCards(): void
+    {
+        $this->settings->values = ['blStripeProvideCustomerEmailAddress' => true, 'blStripeSavedCards' => false];
+
+        $this->migration()->migrate();
+
+        self::assertFalse($this->settings->getBoolean('blStripeSavedCards', 'x'));
         self::assertSame('1', $this->vars->read(SavedCardsSettingMigration::MARKER));
     }
 

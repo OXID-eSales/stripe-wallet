@@ -69,7 +69,7 @@ moduleSettings:
   blStripeProvideCustomerEmailAddress:
     group: STRIPE_GENERAL
     type: bool
-    value: false
+    value: true
     position: 37
   sStripeCaptureMode:
     group: STRIPE_GENERAL

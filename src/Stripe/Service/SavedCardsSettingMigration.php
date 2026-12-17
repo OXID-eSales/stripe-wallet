@@ -21,6 +21,9 @@ use Psr\Log\LoggerInterface;
  * oxconfig (not a module setting, so not shown in the admin form) records that the carry-over ran, and the merchant's
  * later choice is never overwritten. No Stripe call.
  *
+ * Only a shop that already had a Stripe key: the e-mail setting is on by default since STRP-188 (prefill), so a fresh
+ * install - first activated before Connect gives it a key - has it on without ever having offered "save card".
+ *
  * @since stripe-saved-cards v1.0.0
  */
 final class SavedCardsSettingMigration
@@ -28,6 +31,7 @@ final class SavedCardsSettingMigration
     public const MARKER = 'sStripeSavedCardsCarriedOver';
     private const EMAIL_SETTING = 'blStripeProvideCustomerEmailAddress';
     private const SAVED_CARDS_SETTING = 'blStripeSavedCards';
+    private const SECRET_KEY_SETTINGS = ['sStripeLiveToken', 'sStripeTestToken'];
 
     public function __construct(
         private readonly ModuleSettingServiceInterface $settings,
@@ -43,7 +47,8 @@ final class SavedCardsSettingMigration
         }
 
         $carried = $this->settings->getBoolean(self::EMAIL_SETTING, Module::MODULE_ID)
-            && !$this->settings->getBoolean(self::SAVED_CARDS_SETTING, Module::MODULE_ID);
+            && !$this->settings->getBoolean(self::SAVED_CARDS_SETTING, Module::MODULE_ID)
+            && $this->hasStripeKey();
         if ($carried) {
             $this->settings->saveBoolean(self::SAVED_CARDS_SETTING, true, Module::MODULE_ID);
         }
@@ -52,5 +57,16 @@ final class SavedCardsSettingMigration
         $this->logger->info('Saved cards setting carried over from the e-mail setting', [
             'saved_cards_switched_on' => $carried,
         ]);
+    }
+
+    private function hasStripeKey(): bool
+    {
+        foreach (self::SECRET_KEY_SETTINGS as $name) {
+            if (trim($this->settings->getString($name, Module::MODULE_ID)->toString()) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

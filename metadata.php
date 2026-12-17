@@ -83,7 +83,7 @@ $aModule = [
         // Sprint 110: platform secret key for registering Connect webhooks (paste from Stripe Dashboard → Developers → API keys).
         // Distinct from sStripeLiveToken (connected-account access_token from OAuth).
         ['group' => 'STRIPE_LIVE_CONFIG',       'name' => 'sStripeLiveKey',                     'type' => 'str',        'value' => '',          'position' => 32],
-        ['group' => 'STRIPE_GENERAL',           'name' => 'blStripeProvideCustomerEmailAddress','type' => 'bool',       'value' => '0',         'position' => 37],
+        ['group' => 'STRIPE_GENERAL',           'name' => 'blStripeProvideCustomerEmailAddress','type' => 'bool',       'value' => '1',         'position' => 37],
         // stripe-saved-cards (STRP-188): logged-in customers may save cards in Stripe Checkout; independent of the e-mail setting.
         ['group' => 'STRIPE_GENERAL',           'name' => 'blStripeSavedCards',                 'type' => 'bool',       'value' => '0',         'position' => 38],
         ['group' => 'STRIPE_GENERAL',           'name' => 'sStripeCaptureMode',                 'type' => 'select',     'value' => 'automatic', 'position' => 39, 'constraints' => 'automatic|manual'],

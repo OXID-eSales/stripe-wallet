@@ -28,7 +28,7 @@ $aLang = array(
     'SHOP_MODULE_sStripeWebhookEndpointSecret'          => 'Webhook Endpoint secret',
     'SHOP_MODULE_blStripeProvideCustomerEmailAddress'   => 'Send customer email address to Stripe',
 
-    'HELP_SHOP_MODULE_blStripeProvideCustomerEmailAddress' => 'If this option is activated, the customer email address will also be passed on for a Stripe order. This overwrites the standard email settings in the Stripe account for this order. This means that notifications for this order are sent to the customer email address instead of to the Stripe account email address.',
+    'HELP_SHOP_MODULE_blStripeProvideCustomerEmailAddress' => 'If this option is activated (default), the e-mail address the customer uses in the shop is filled into the e-mail field of Stripe Checkout. Stripe\'s e-mails about the payment (for example receipts, if they are switched on in the Stripe account) go to that address.',
     'SHOP_MODULE_blStripeSavedCards'                    => 'Saved cards for logged-in customers',
     'HELP_SHOP_MODULE_blStripeSavedCards'               => 'If this option is activated, a logged-in customer can save a card in Stripe Checkout, pay with it next time and remove it there. The card is stored by Stripe, never in the shop, and only when the customer ticks "save". Guest orders never get a saved card.',
 
