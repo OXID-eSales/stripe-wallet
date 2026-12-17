@@ -146,7 +146,7 @@ final class StripePaymentHandlerLanguageTest extends TestCase
             $resolver,
             $this->createStub(\OxidEsales\PaymentBase\Service\IframeCheckoutSettingsInterface::class),
             $this->createStub(\OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard::class),
-            $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false]])
+            $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false, 'email' => null]])
         ) extends StripePaymentHandler {
             public function __construct(
                 ContractServiceInterface $contractService,

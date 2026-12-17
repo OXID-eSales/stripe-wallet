@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- **"Send customer email address to Stripe" is on by default (STRP-188).** Stripe Checkout gets the e-mail address the
+  customer uses in the shop as the prefill of its e-mail field. The help text now says what the setting does. The
+  one-time "Saved cards" carry-over of v3.5.0-rc8 runs only in a shop that already has a Stripe key, so a fresh
+  install (the e-mail setting on by default, no key yet) does not get saved cards switched on.
+
+- **A guest gets the e-mail prefill only, never a Stripe customer (STRP-188, STRP-190).** Stripe Checkout
+  receives the guest's shop e-mail as `customer_email`; no Stripe customer is created for a guest any more, so there
+  is nothing a card could be saved on. A registered customer still gets the Stripe customer.
+- **The prefilled e-mail is the one the customer uses in the shop now (STRP-188).** A reused Stripe customer whose
+  e-mail differs from the shop login (`oxusername`) is updated first (a failed update only logs). A Checkout Session
+  remembers the e-mail it was made for (`email_fingerprint` in its metadata, a hash): OPC / headless reuse a session
+  in flight only while the e-mail is unchanged, and the one-page checkout's embedded sheet is rebuilt when the
+  shopper changes (needs one-page-checkout with `onIdentityChanged`; older versions simply keep the sheet).
+
+### After the update
+- The default applies to new installations. An existing shop keeps its stored value: switch the setting on in the
+  module settings if it is off.
+
 ## [v3.5.0-rc9 - 2026-12-16]
 
 ### Fixed

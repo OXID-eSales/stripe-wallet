@@ -17,6 +17,7 @@ use OxidEsales\PaymentBase\Logging\ThrowableSummary;
 use OxidEsales\PaymentBase\Repository\ContractRepositoryInterface;
 use OxidEsales\Payments\Stripe\Adapter\Dto\StripeCheckoutSessionDto;
 use OxidEsales\Payments\Stripe\Adapter\StripeAdapterInterface;
+use OxidEsales\Payments\Stripe\Core\CheckoutEmailFingerprint;
 use OxidEsales\Payments\Stripe\Service\CheckoutSessionService;
 use OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface;
 use OxidEsales\Payments\Stripe\Service\LanguageResolverInterface;
@@ -70,7 +71,46 @@ final class CheckoutSessionServiceSavedCardsTest extends TestCase
         self::assertArrayNotHasKey('saved_payment_method_options', $this->params);
     }
 
-    private function createSession(?string $customerId, bool $savedCards): void
+    /**
+     * STRP-188 / STRP-190: a guest's session prefills the shop e-mail without a Stripe customer.
+     */
+    public function testAGuestSessionPrefillsTheEmailWithoutACustomer(): void
+    {
+        $this->createSession(null, savedCards: false, customerEmail: 'guest@example.com');
+
+        self::assertSame('guest@example.com', $this->params['customer_email']);
+        self::assertArrayNotHasKey('customer', $this->params);
+        self::assertArrayNotHasKey('saved_payment_method_options', $this->params);
+    }
+
+    public function testACustomerSessionNeverAlsoCarriesCustomerEmail(): void
+    {
+        $this->createSession('cus_1', savedCards: true, customerEmail: 'anna@example.com');
+
+        self::assertSame('cus_1', $this->params['customer']);
+        self::assertArrayNotHasKey('customer_email', $this->params);
+    }
+
+    public function testTheSessionRemembersWhichEmailItWasMadeFor(): void
+    {
+        $this->createSession('cus_1', savedCards: true, customerEmail: 'Anna@Example.com ');
+
+        self::assertSame(
+            CheckoutEmailFingerprint::of('anna@example.com'),
+            $this->params['metadata'][CheckoutEmailFingerprint::METADATA_KEY]
+        );
+        self::assertStringNotContainsString('anna', $this->params['metadata'][CheckoutEmailFingerprint::METADATA_KEY]);
+    }
+
+    public function testASessionWithoutAnEmailHasNoFingerprint(): void
+    {
+        $this->createSession(null, savedCards: false);
+
+        self::assertArrayNotHasKey(CheckoutEmailFingerprint::METADATA_KEY, $this->params['metadata']);
+        self::assertArrayNotHasKey('customer_email', $this->params);
+    }
+
+    private function createSession(?string $customerId, bool $savedCards, ?string $customerEmail = null): void
     {
         $adapter = $this->createMock(StripeAdapterInterface::class);
         $adapter->method('createCheckoutSession')->willReturnCallback(function (array $params): StripeCheckoutSessionDto {
@@ -116,6 +156,7 @@ final class CheckoutSessionServiceSavedCardsTest extends TestCase
             cancelUrl: 'https://shop.example/cancel',
             stripeCustomerId: $customerId,
             savedCards: $savedCards,
+            customerEmail: $customerEmail,
         );
     }
 }

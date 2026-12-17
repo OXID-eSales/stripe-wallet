@@ -35,6 +35,7 @@ use OxidEsales\PaymentBase\Checkout\Return\ContractReturnTokenServiceInterface;
 use OxidEsales\Payments\Stripe\Adapter\Dto\StripeCheckoutSessionDto;
 use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
 use OxidEsales\Payments\Stripe\PaymentHandler\StripePaymentHandler;
+use OxidEsales\Payments\Stripe\Core\CheckoutEmailFingerprint;
 use OxidEsales\Payments\Stripe\Service\CheckoutInFlightGuard;
 use OxidEsales\Payments\Stripe\Service\CheckoutSessionServiceInterface;
 use OxidEsales\Payments\Stripe\Service\LanguageResolverInterface;
@@ -272,7 +273,7 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
         $resolver = $this->createMock(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class);
         $resolver->expects($this->once())->method('resolve')
             ->with($this->callback(static fn (?object $user): bool => $user !== null && $user->getId() === 'user_123'), 'user_123')
-            ->willReturn(['customerId' => 'cus_opc', 'savedCards' => true]);
+            ->willReturn(['customerId' => 'cus_opc', 'savedCards' => true, 'email' => null]);
         $this->customerResolver = $resolver;
         $sent = [];
         $this->checkoutSessionService->expects($this->once())->method('createSession')
@@ -295,7 +296,7 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
         $this->checkoutSessionService->method('buildSuccessUrl')->willReturn('https://shop.example.com/index.php?cl=order&fnc=checkoutSuccess');
         $this->checkoutSessionService->method('buildCancelUrl')->willReturn('https://shop.example.com/index.php?cl=payment');
         $resolver = $this->createMock(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class);
-        $resolver->method('resolve')->willReturn(['customerId' => null, 'savedCards' => false]);
+        $resolver->method('resolve')->willReturn(['customerId' => null, 'savedCards' => false, 'email' => null]);
         $this->customerResolver = $resolver;
         $sent = [];
         $this->checkoutSessionService->method('createSession')
@@ -500,6 +501,55 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
         self::assertSame('contract-1', $this->openAttempts->peek());
     }
 
+    /**
+     * STRP-188 (e-mail prefill): the widget reloads after the shopper's e-mail changed; handing it the session made
+     * for the old e-mail would show the old e-mail again.
+     */
+    public function testOpcStart_ASessionMadeForAnotherEmailIsNotReused(): void
+    {
+        $this->inFlightGuard = $this->guardReturning([
+            CheckoutEmailFingerprint::METADATA_KEY => CheckoutEmailFingerprint::of('old@example.com'),
+        ]);
+        $this->contractRepository->method('findActiveByUserId')->willReturn($this->contract);
+
+        $result = $this->handler()->processPayment($this->context([], null, null, 'new@example.com'));
+
+        self::assertNotTrue($result->getMetadataValue('reused'));
+    }
+
+    public function testOpcStart_ASessionMadeForTheSameEmailIsReused(): void
+    {
+        $this->inFlightGuard = $this->guardReturning([
+            CheckoutEmailFingerprint::METADATA_KEY => CheckoutEmailFingerprint::of('anna@example.com'),
+        ]);
+        $this->contractRepository->method('findActiveByUserId')->willReturn($this->contract);
+        $this->openAttempts = $this->registryRemembering('contract-1');
+
+        $result = $this->handler()->processPayment($this->context([], null, null, 'Anna@Example.com'));
+
+        self::assertTrue($result->getMetadataValue('reused'));
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     */
+    private function guardReturning(array $metadata): CheckoutInFlightGuard
+    {
+        $inFlight = $this->createMock(CheckoutInFlightGuard::class);
+        $inFlight->method('inspect')->willReturn(new StripeCheckoutSessionDto(
+            id: 'cs_open',
+            paymentStatus: 'unpaid',
+            paymentIntentId: '',
+            paymentIntentStatus: 'unknown',
+            metadata: $metadata,
+            amountTotal: 10000,
+            currency: 'eur',
+            url: 'https://checkout.stripe.com/c/cs_open',
+        ));
+
+        return $inFlight;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private function handler(?LoggerInterface $logger = null): SessionRecordingStripeHandler
@@ -527,7 +577,7 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
             $language,
             $iframe,
             $this->inFlightGuard ?? $this->createStub(CheckoutInFlightGuard::class),
-            $this->customerResolver ?? $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false]]),
+            $this->customerResolver ?? $this->createConfiguredStub(\OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface::class, ['resolve' => ['customerId' => null, 'savedCards' => false, 'email' => null]]),
         );
     }
 
@@ -624,15 +674,28 @@ final class StripePaymentHandlerHeadlessTest extends TestCase
     /**
      * @param array<string, mixed> $metadata
      */
-    private function context(array $metadata, ?string $returnUrl, ?string $cancelUrl): PaymentContextInterface
-    {
+    private function context(
+        array $metadata,
+        ?string $returnUrl,
+        ?string $cancelUrl,
+        string $email = ''
+    ): PaymentContextInterface {
         $context = $this->createMock(PaymentContextInterface::class);
         $context->method('getPaymentMethodId')->willReturn(StripeDefinitions::STRIPE_WALLET_PAYMENT_ID);
         $context->method('getBasket')->willReturn(new \stdClass());
-        $context->method('getUser')->willReturn(new class () {
+        $context->method('getUser')->willReturn(new class ($email) {
+            public function __construct(private readonly string $email)
+            {
+            }
+
             public function getId(): string
             {
                 return 'user_123';
+            }
+
+            public function getFieldData(string $field): string
+            {
+                return $field === 'oxusername' ? $this->email : '';
             }
         });
         $context->method('getReturnUrl')->willReturn($returnUrl);

@@ -104,7 +104,8 @@ class StripeCheckoutSessionHandler implements HandlerInterface
             $params['orderNumber'],
             $stripeCustomerId,
             $embedded,
-            $customer['savedCards']
+            $customer['savedCards'],
+            $customer['email']
         );
 
         if (!$result->isSuccessful()) {

@@ -19,6 +19,7 @@ use OxidEsales\PaymentBase\EventSystem\EventDispatcherInterface;
 use OxidEsales\Payments\Stripe\EventSystem\Event\StripeCancelUrlBuildEvent;
 use OxidEsales\Payments\Stripe\EventSystem\Event\StripeSuccessUrlBuildEvent;
 use OxidEsales\Payments\Stripe\Core\AmountConverter;
+use OxidEsales\Payments\Stripe\Core\CheckoutEmailFingerprint;
 use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
 use OxidEsales\Payments\Stripe\Service\Result\CheckoutSessionResult;
 use OxidEsales\Payments\Stripe\Service\Factory\StripeAdapterFactoryInterface;
@@ -62,7 +63,8 @@ class CheckoutSessionService implements CheckoutSessionServiceInterface
         ?string $orderNumber = null,
         ?string $stripeCustomerId = null,
         bool $embedded = false,
-        bool $savedCards = false
+        bool $savedCards = false,
+        ?string $customerEmail = null
     ): CheckoutSessionResult {
         $attempt = $this->attemptOf($contractId);
 
@@ -124,17 +126,7 @@ class CheckoutSessionService implements CheckoutSessionServiceInterface
                 $params['cancel_url'] = $cancelUrl;
             }
 
-            // Sprint 45: the customer prefills the e-mail. stripe-saved-cards (STRP-188): with saved cards the
-            // customer can save and remove cards; Checkout shows only cards Stripe may redisplay (default: `always`).
-            if ($stripeCustomerId !== null) {
-                $params['customer'] = $stripeCustomerId;
-                if ($savedCards) {
-                    $params['saved_payment_method_options'] = [
-                        'payment_method_save' => 'enabled',
-                        'payment_method_remove' => 'enabled',
-                    ];
-                }
-            }
+            $params = $this->withCustomer($params, $stripeCustomerId, $savedCards, $customerEmail);
 
             $session = $this->adapterFactory->getStripeAdapter()->createCheckoutSession($params);
 
@@ -351,6 +343,40 @@ class CheckoutSessionService implements CheckoutSessionServiceInterface
     private function isKnown(?string $orderNumber): bool
     {
         return $orderNumber !== null && $orderNumber !== '';
+    }
+
+    /**
+     * Sprint 45: the customer prefills the e-mail. stripe-saved-cards (STRP-188): with saved cards the customer can
+     * save and remove cards; Checkout shows only cards Stripe may redisplay (default: `always`). STRP-188 / STRP-190:
+     * without a customer (a guest) the shop e-mail is prefilled as `customer_email` - Stripe takes one or the other.
+     * The session remembers the e-mail it was made for, so a changed e-mail is never handed an old session.
+     *
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function withCustomer(array $params, ?string $customerId, bool $savedCards, ?string $email): array
+    {
+        if ($email !== null && trim($email) !== '') {
+            $params['metadata'][CheckoutEmailFingerprint::METADATA_KEY] = CheckoutEmailFingerprint::of($email);
+        }
+        if ($customerId === null) {
+            if ($email !== null && trim($email) !== '') {
+                $params['customer_email'] = trim($email);
+            }
+
+            return $params;
+        }
+
+        $params['customer'] = $customerId;
+        if ($savedCards) {
+            $params['saved_payment_method_options'] = [
+                'payment_method_save' => 'enabled',
+                'payment_method_remove' => 'enabled',
+            ];
+        }
+
+        return $params;
     }
 
     private function attemptOf(string $contractId): string

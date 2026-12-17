@@ -39,7 +39,7 @@ final class StripeCheckoutCustomerResolverTest extends TestCase
             ->with('user_1', 'anna@example.com', 'Anna Nowak')->willReturn('cus_1');
 
         self::assertSame(
-            ['customerId' => 'cus_1', 'savedCards' => true],
+            ['customerId' => 'cus_1', 'savedCards' => true, 'email' => 'anna@example.com'],
             $this->resolver(savedCards: true, emailPrefill: false)->resolve($this->user('hash'), 'user_1')
         );
     }
@@ -49,18 +49,32 @@ final class StripeCheckoutCustomerResolverTest extends TestCase
         $this->customers->expects($this->never())->method('resolveStripeCustomerId');
 
         self::assertSame(
-            ['customerId' => null, 'savedCards' => false],
+            ['customerId' => null, 'savedCards' => false, 'email' => null],
             $this->resolver(savedCards: true, emailPrefill: false)->resolve($this->user(''), 'user_guest')
         );
     }
 
-    public function testAGuestWithTheEmailSettingGetsTheCustomerForThePrefillOnly(): void
+    /**
+     * STRP-188 / STRP-190: a guest gets the e-mail prefill only - no Stripe customer, so nothing a card could be saved
+     * on.
+     */
+    public function testAGuestWithTheEmailSettingGetsThePrefillButNoStripeCustomer(): void
     {
-        $this->customers->method('resolveStripeCustomerId')->willReturn('cus_guest');
+        $this->customers->expects($this->never())->method('resolveStripeCustomerId');
 
         self::assertSame(
-            ['customerId' => 'cus_guest', 'savedCards' => false],
+            ['customerId' => null, 'savedCards' => false, 'email' => 'anna@example.com'],
             $this->resolver(savedCards: true, emailPrefill: true)->resolve($this->user(''), 'user_guest')
+        );
+    }
+
+    public function testARegisteredCustomerWithTheEmailSettingGetsTheCustomerWithoutSavedCards(): void
+    {
+        $this->customers->expects($this->once())->method('resolveStripeCustomerId')->willReturn('cus_1');
+
+        self::assertSame(
+            ['customerId' => 'cus_1', 'savedCards' => false, 'email' => 'anna@example.com'],
+            $this->resolver(savedCards: false, emailPrefill: true)->resolve($this->user('hash'), 'user_1')
         );
     }
 
@@ -69,7 +83,7 @@ final class StripeCheckoutCustomerResolverTest extends TestCase
         $this->customers->expects($this->never())->method('resolveStripeCustomerId');
 
         self::assertSame(
-            ['customerId' => null, 'savedCards' => false],
+            ['customerId' => null, 'savedCards' => false, 'email' => null],
             $this->resolver(savedCards: false, emailPrefill: false)->resolve($this->user('hash'), 'user_1')
         );
     }
@@ -89,8 +103,18 @@ final class StripeCheckoutCustomerResolverTest extends TestCase
         $this->customers->method('resolveStripeCustomerId')->willThrowException(new \RuntimeException('Stripe 500'));
 
         self::assertSame(
-            ['customerId' => null, 'savedCards' => false],
+            ['customerId' => null, 'savedCards' => false, 'email' => null],
             $this->resolver(savedCards: true, emailPrefill: false)->resolve($this->user('hash'), 'user_1')
+        );
+    }
+
+    public function testAFailureToResolveTheCustomerKeepsTheEmailPrefill(): void
+    {
+        $this->customers->method('resolveStripeCustomerId')->willThrowException(new \RuntimeException('Stripe 500'));
+
+        self::assertSame(
+            ['customerId' => null, 'savedCards' => false, 'email' => 'anna@example.com'],
+            $this->resolver(savedCards: true, emailPrefill: true)->resolve($this->user('hash'), 'user_1')
         );
     }
 

@@ -29,6 +29,7 @@ use OxidEsales\Payments\Stripe\Service\StripeCheckoutCustomerResolverInterface;
 use OxidEsales\PaymentBase\Checkout\Return\ContractReturnTokenServiceInterface;
 use OxidEsales\PaymentBase\Checkout\Return\ReturnAccessGuard;
 use OxidEsales\Payments\Stripe\Controller\ControllerRequestHelper;
+use OxidEsales\Payments\Stripe\Core\CheckoutEmailFingerprint;
 use OxidEsales\Payments\Stripe\Core\StripeDefinitions;
 use OxidEsales\Payments\Stripe\Adapter\StripeStatusMapper;
 use OxidEsales\Payments\Stripe\Service\CheckoutSessionServiceInterface;
@@ -327,6 +328,16 @@ class StripePaymentHandler implements ContractFirstPaymentHandlerInterface
             return null;
         }
 
+        // STRP-188 (e-mail prefill): a session made for another e-mail would prefill the old one.
+        if (!CheckoutEmailFingerprint::matches($session->metadata, $this->userEmail($context->getUser()))) {
+            $this->logger->info('[StripePaymentHandler] The shopper e-mail changed; not reusing the checkout session', [
+                'contractId' => $contract->getId(),
+                'sessionId' => $session->id,
+            ]);
+
+            return null;
+        }
+
         $this->logger->info('[StripePaymentHandler] Reusing checkout session', [
             'contractId' => $contract->getId(),
             'sessionId' => $session->id,
@@ -391,6 +402,7 @@ class StripePaymentHandler implements ContractFirstPaymentHandlerInterface
             stripeCustomerId: $customer['customerId'],
             embedded: $headless ? $request->isEmbedded() : $this->isIframeMode(),
             savedCards: $customer['savedCards'],
+            customerEmail: $customer['email'],
         );
     }
 
@@ -445,6 +457,17 @@ class StripePaymentHandler implements ContractFirstPaymentHandlerInterface
         $basket->setPayment($paymentMethodId);
         $session->setVariable('paymentid', $paymentMethodId);
         $session->setVariable(ControllerRequestHelper::SESSION_SKIP_ADDR_CHECK, true);
+    }
+
+    private function userEmail(object $user): string
+    {
+        if (!method_exists($user, 'getFieldData')) {
+            return '';
+        }
+
+        $email = $user->getFieldData('oxusername');
+
+        return is_string($email) ? $email : '';
     }
 
     private function resolveUserId(object $user): string
