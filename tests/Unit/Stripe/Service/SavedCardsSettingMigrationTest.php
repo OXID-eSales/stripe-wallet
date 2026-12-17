@@ -39,7 +39,7 @@ final class SavedCardsSettingMigrationTest extends TestCase
         $this->settings->values = [
             'blStripeProvideCustomerEmailAddress' => true,
             'blStripeSavedCards' => false,
-            'sStripeLiveToken' => 'sk_live_configured',
+            'sStripeLiveToken' => 'a configured live key',
         ];
 
         $this->migration()->migrate();
@@ -53,7 +53,7 @@ final class SavedCardsSettingMigrationTest extends TestCase
         $this->settings->values = [
             'blStripeProvideCustomerEmailAddress' => true,
             'blStripeSavedCards' => false,
-            'sStripeTestToken' => 'sk_test_configured',
+            'sStripeTestToken' => 'a configured test key',
         ];
 
         $this->migration()->migrate();
