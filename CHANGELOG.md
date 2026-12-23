@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v3.5.0-rc11 - 2026-12-23]
+
+### Changed (release hygiene)
+- **Requires `oxid-esales/payment-base` `^1.8.0-rc5`** (was `v1.8.0-rc5`). The exact pin made every newer payment-base rc need an `as v1.8.0-rc5` alias in the shop's `composer.json`. `metadata.php` carries the tag's version (3.5.0-rc11).
+
 ### Fixed
 - **A subshop that holds another shop's webhook is shown as not configured (STRP-187).** A subshop that inherited the
   settings of the shop it was made from holds that shop's endpoint id and signing secret; Stripe sends that endpoint's
