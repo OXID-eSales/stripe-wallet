@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **OPC-312: `EarlyOrderCreationHandler` comes from payment-base.** The module no longer redefines payment-base's
+  service (needs payment-base `^1.8.0-rc9`). Its debug lines keep going to `log/stripe/stripe_events_*.log` (log level
+  `debug`): the module aliases payment-base's `oe.payment_base.early_order_event_logger` seam to its event logger.
+
 ## [v3.5.0-rc11 - 2026-12-23]
 
 ### Changed (release hygiene)
