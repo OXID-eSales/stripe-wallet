@@ -394,18 +394,10 @@ services:
     public: true
 
   # OrderPaymentStateServiceInterface and ContractFulfillmentServiceInterface are payment-base's (VR D1).
-
-  OxidEsales\PaymentBase\EventSystem\Handler\EarlyOrderCreationHandler:
-    arguments:
-      $contractRepository: '@OxidEsales\PaymentBase\Repository\ContractRepositoryInterface'
-      # OPC-175: creates the order of a new contract, rewrites the order of a
-      # contract that continues the open attempt (one order, one contract).
-      $earlyOrders: '@OxidEsales\PaymentBase\Adapter\EarlyOrderWriterInterface'
-      $eventDispatcher: '@OxidEsales\PaymentBase\EventSystem\EventDispatcherInterface'
-      $eventLogger: '@stripe.events.file_logger'
-      $openAttempts: '@OxidEsales\PaymentBase\Checkout\OpenCheckoutAttemptRegistryInterface'
-    tags:
-      - { name: payment.event_handler, priority: 100 }
+  # So is EarlyOrderCreationHandler (OPC-312, payment-base v1.8.0-rc9): do not redefine it here.
+  # Its debug lines still go to Stripe's event log (log level "debug") through payment-base's one-method logger seam.
+  oe.payment_base.early_order_event_logger:
+    alias: stripe.events.file_logger
     public: false
 
   # ===========================================

@@ -46,7 +46,7 @@ $aModule = [
         'en' => 'Stripe payment integration with Smart Contracts for OXID eShop 7',
     ],
     'thumbnail' => 'img/logo.png',
-    'version' => '3.5.0-rc11',
+    'version' => '3.5.0-rc12',
     'author' => 'OXID eSales AG',
     'url' => 'https://www.oxid-esales.com',
     'email' => 'info@oxid-esales.com',
